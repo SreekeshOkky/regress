@@ -1,0 +1,370 @@
+{
+  "_comment": "Nirman sample data. See docs/sample-data-setup.md. Dates are fixed (Aug-Oct 2026) and the browser clock is frozen at 2026-10-31.",
+  "vars": {},
+  "steps": [
+    {
+      "id": "categories",
+      "method": "POST",
+      "path": "/categories",
+      "_comment": "Nirman's default categories are only seeded when a profile is *inserted* as builder; seed_builder.py promotes the role afterwards, so create them here (409 = already exists).",
+      "items": [
+        {
+          "name": "Materials",
+          "type": "expense"
+        },
+        {
+          "name": "Labour",
+          "type": "expense"
+        },
+        {
+          "name": "Equipment",
+          "type": "expense"
+        },
+        {
+          "name": "Transport",
+          "type": "expense"
+        },
+        {
+          "name": "Subcontractor",
+          "type": "expense"
+        },
+        {
+          "name": "Permits and Fees",
+          "type": "expense"
+        },
+        {
+          "name": "Utilities",
+          "type": "expense"
+        },
+        {
+          "name": "Miscellaneous",
+          "type": "expense"
+        },
+        {
+          "name": "Client payment",
+          "type": "income"
+        },
+        {
+          "name": "Advance",
+          "type": "income"
+        },
+        {
+          "name": "Interior Works",
+          "type": "expense"
+        }
+      ],
+      "body": {
+        "name": "{{item.name}}",
+        "type": "{{item.type}}"
+      },
+      "allow_status": [
+        409
+      ]
+    },
+    {
+      "id": "site_main",
+      "method": "POST",
+      "path": "/sites",
+      "find": {
+        "path": "/sites",
+        "match": {
+          "name": "Lakeview Villa"
+        }
+      },
+      "body": {
+        "name": "Lakeview Villa",
+        "description": "G+2 independent house",
+        "location": "Whitefield, Bengaluru",
+        "client_name": "Mehta family",
+        "budget": 4500000,
+        "start_date": "2026-08-01",
+        "expected_end_date": "2027-06-30"
+      }
+    },
+    {
+      "id": "site_second",
+      "method": "POST",
+      "path": "/sites",
+      "find": {
+        "path": "/sites",
+        "match": {
+          "name": "Greenfield Apartments"
+        }
+      },
+      "body": {
+        "name": "Greenfield Apartments",
+        "description": "24-unit residential block",
+        "location": "Kakkanad, Kochi",
+        "client_name": "Greenfield Housing Society",
+        "budget": 32000000,
+        "start_date": "2026-09-01",
+        "expected_end_date": "2028-03-31"
+      }
+    },
+    {
+      "id": "cats_main",
+      "method": "GET",
+      "path": "/sites/{{site_main.id}}/categories"
+    },
+    {
+      "id": "cats_second",
+      "method": "GET",
+      "path": "/sites/{{site_second.id}}/categories"
+    },
+    {
+      "id": "ledger_main",
+      "method": "POST",
+      "path": "/sites/{{site_main.id}}/ledger",
+      "find": {
+        "path": "/sites/{{site_main.id}}/ledger",
+        "match": {
+          "description": "{{item.desc}}"
+        },
+        "query": {
+          "page_size": 100
+        }
+      },
+      "items": [
+        {
+          "type": "income",
+          "cat": "Client payment",
+          "amount": 500000,
+          "date": "2026-08-02",
+          "paid_to": "Mehta family",
+          "desc": "First milestone payment",
+          "method": "bank_transfer"
+        },
+        {
+          "type": "expense",
+          "cat": "Materials",
+          "amount": 84250,
+          "date": "2026-08-05",
+          "paid_to": "Sri Balaji Cements",
+          "desc": "Cement 200 bags",
+          "method": "upi"
+        },
+        {
+          "type": "expense",
+          "cat": "Labour",
+          "amount": 42000,
+          "date": "2026-08-09",
+          "paid_to": "Ravi Kumar",
+          "desc": "Masonry crew week 1",
+          "method": "cash"
+        },
+        {
+          "type": "expense",
+          "cat": "Equipment",
+          "amount": 18500,
+          "date": "2026-08-14",
+          "paid_to": "Lakshmi Rentals",
+          "desc": "Concrete mixer rental",
+          "method": "upi"
+        },
+        {
+          "type": "expense",
+          "cat": "Transport",
+          "amount": 6400,
+          "date": "2026-08-21",
+          "paid_to": "Ganesh Transport",
+          "desc": "Sand delivery x2",
+          "method": "cash"
+        },
+        {
+          "type": "income",
+          "cat": "Advance",
+          "amount": 150000,
+          "date": "2026-09-01",
+          "paid_to": "Mehta family",
+          "desc": "Advance for slab work",
+          "method": "bank_transfer"
+        },
+        {
+          "type": "expense",
+          "cat": "Materials",
+          "amount": 126800,
+          "date": "2026-09-04",
+          "paid_to": "Steel Mart",
+          "desc": "TMT bars 12mm",
+          "method": "bank_transfer"
+        },
+        {
+          "type": "expense",
+          "cat": "Labour",
+          "amount": 45500,
+          "date": "2026-09-12",
+          "paid_to": "Ravi Kumar",
+          "desc": "Masonry crew week 5",
+          "method": "cash"
+        },
+        {
+          "type": "expense",
+          "cat": "Subcontractor",
+          "amount": 72000,
+          "date": "2026-09-18",
+          "paid_to": "PowerLine Electricals",
+          "desc": "Conduit + wiring phase 1",
+          "method": "bank_transfer"
+        },
+        {
+          "type": "expense",
+          "cat": "Permits and Fees",
+          "amount": 12500,
+          "date": "2026-09-25",
+          "paid_to": "Municipal office",
+          "desc": "Plan approval fee",
+          "method": "card"
+        },
+        {
+          "type": "income",
+          "cat": "Client payment",
+          "amount": 400000,
+          "date": "2026-10-03",
+          "paid_to": "Mehta family",
+          "desc": "Second milestone payment",
+          "method": "bank_transfer"
+        },
+        {
+          "type": "expense",
+          "cat": "Materials",
+          "amount": 58900,
+          "date": "2026-10-07",
+          "paid_to": "Sri Balaji Cements",
+          "desc": "Cement 140 bags",
+          "method": "upi"
+        },
+        {
+          "type": "expense",
+          "cat": "Utilities",
+          "amount": 3200,
+          "date": "2026-10-10",
+          "paid_to": "State Electricity Board",
+          "desc": "Temporary connection",
+          "method": "upi"
+        },
+        {
+          "type": "expense",
+          "cat": "Labour",
+          "amount": 47000,
+          "date": "2026-10-16",
+          "paid_to": "Ravi Kumar",
+          "desc": "Plastering crew",
+          "method": "cash"
+        },
+        {
+          "type": "expense",
+          "cat": "Miscellaneous",
+          "amount": 2150,
+          "date": "2026-10-22",
+          "paid_to": "Hardware Corner",
+          "desc": "Nails, binding wire",
+          "method": "cash"
+        },
+        {
+          "type": "expense",
+          "cat": "Transport",
+          "amount": 8800,
+          "date": "2026-10-28",
+          "paid_to": "Ganesh Transport",
+          "desc": "Aggregate delivery",
+          "method": "cash"
+        }
+      ],
+      "body": {
+        "entry_type": "{{item.type}}",
+        "category_id": "{{cats_main[name={{item.cat}}].id}}",
+        "amount": "{{item.amount}}",
+        "entry_date": "{{item.date}}",
+        "paid_to": "{{item.paid_to}}",
+        "description": "{{item.desc}}",
+        "payment_method": "{{item.method}}"
+      },
+      "drop_on_422": [
+        "paid_to"
+      ]
+    },
+    {
+      "id": "ledger_second",
+      "method": "POST",
+      "path": "/sites/{{site_second.id}}/ledger",
+      "find": {
+        "path": "/sites/{{site_second.id}}/ledger",
+        "match": {
+          "description": "{{item.desc}}"
+        },
+        "query": {
+          "page_size": 100
+        }
+      },
+      "items": [
+        {
+          "type": "income",
+          "cat": "Client payment",
+          "amount": 250000,
+          "date": "2026-09-10",
+          "paid_to": "Greenfield Housing Society",
+          "desc": "Mobilisation advance",
+          "method": "bank_transfer"
+        },
+        {
+          "type": "expense",
+          "cat": "Materials",
+          "amount": 64000,
+          "date": "2026-09-15",
+          "paid_to": "Steel Mart",
+          "desc": "Foundation steel",
+          "method": "bank_transfer"
+        },
+        {
+          "type": "expense",
+          "cat": "Labour",
+          "amount": 28000,
+          "date": "2026-10-05",
+          "paid_to": "Anil Builders",
+          "desc": "Excavation",
+          "method": "cash"
+        },
+        {
+          "type": "expense",
+          "cat": "Equipment",
+          "amount": 22000,
+          "date": "2026-10-19",
+          "paid_to": "Lakshmi Rentals",
+          "desc": "JCB 2 days",
+          "method": "upi"
+        }
+      ],
+      "body": {
+        "entry_type": "{{item.type}}",
+        "category_id": "{{cats_second[name={{item.cat}}].id}}",
+        "amount": "{{item.amount}}",
+        "entry_date": "{{item.date}}",
+        "paid_to": "{{item.paid_to}}",
+        "description": "{{item.desc}}",
+        "payment_method": "{{item.method}}"
+      },
+      "drop_on_422": [
+        "paid_to"
+      ]
+    },
+    {
+      "id": "notes_main",
+      "method": "POST",
+      "path": "/sites/{{site_main.id}}/notes",
+      "find": {
+        "path": "/sites/{{site_main.id}}/notes",
+        "match": {
+          "content": "{{item}}"
+        }
+      },
+      "items": [
+        "Slab casting scheduled after curing check.",
+        "Client asked for an extra window in the east bedroom.",
+        "Order 60 more cement bags before Diwali."
+      ],
+      "body": {
+        "content": "{{item}}"
+      }
+    }
+  ]
+}

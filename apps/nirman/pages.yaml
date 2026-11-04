@@ -1,0 +1,28 @@
+# Feature map for Nirman. Screenshots are paired by the feature key, so a page keeps
+# its key when its route changes between releases. Candidate routes are tried in
+# order; the first that loads without redirecting is used for that version.
+params:
+  siteId: "{{site_main.id}}"     # from the seed step with id `site_main`; falls back to crawl
+
+features:
+  home:       { routes: ["/"] }
+  sites:      { routes: ["/sites"] }
+  ledger:     { routes: ["/sites/:siteId", "/ledger"] }
+  reports:    { routes: ["/sites/:siteId/summary", "/reports"] }
+  notes:      { routes: ["/sites/:siteId/notes", "/notes"] }
+  team:       { routes: ["/sites/:siteId/team", "/team"] }
+  categories: { routes: ["/categories"] }
+  activity:   { routes: ["/activity"] }
+  settings:   { routes: ["/settings"] }
+  updates:    { routes: ["/updates"] }
+  me:         { routes: ["/me"] }
+  add_entry:  { routes: ["/add"] }
+
+crawl:
+  enabled: true
+  start: ["/"]
+  max_pages: 40
+  exclude: ["/scan*", "/logout*"]
+
+# Pages the crawler finds that are not listed above are captured as auto_<path>.
+include_unmapped: true

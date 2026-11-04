@@ -1,0 +1,10 @@
+# URL mode against a local Nirman left running by git mode (REGRESS_KEEP_UP=1).
+# Both targets point at the same build: every page should pass (determinism check).
+#   STABLE_USER=... STABLE_PASS=... NEW_USER=... NEW_PASS=... python -m regress run -c config/nirman-local-url.yaml
+app: nirman
+mode: url
+targets:
+  stable: {base_url: "http://localhost:8080", api_base_url: "http://localhost:8080/api", label: stable_local,
+           username: "${env:STABLE_USER}", password: "${env:STABLE_PASS}", seed: true}
+  new:    {base_url: "http://localhost:8080", api_base_url: "http://localhost:8080/api", label: new_local,
+           username: "${env:NEW_USER}", password: "${env:NEW_PASS}", seed: true}

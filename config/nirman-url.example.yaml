@@ -1,0 +1,28 @@
+# Real use: both versions are already deployed (e.g. in QA). Copy this file and set the URLs.
+# Credentials come from environment variables only - never write them here.
+#   export STABLE_USER=... STABLE_PASS=... NEW_USER=... NEW_PASS=...
+#   .venv/bin/python -m regress run -c config/nirman-url.yaml
+app: nirman
+mode: url
+targets:
+  stable:
+    base_url: https://stable.qa.example.com
+    api_base_url: https://stable.qa.example.com/api   # needed only when seed: true
+    username: ${env:STABLE_USER}
+    password: ${env:STABLE_PASS}
+    seed: true          # replay apps/nirman/seed/data.json (idempotent: reuses records found by name)
+    # label: stable_v1.4.2   # optional; default is stable_<host>
+  new:
+    base_url: https://new.qa.example.com
+    api_base_url: https://new.qa.example.com/api
+    username: ${env:NEW_USER}
+    password: ${env:NEW_PASS}
+    seed: true
+buffer:
+  color_threshold: 0.1
+  max_mismatch_pct: 0.5
+  shift_px: 8
+viewports:
+  - { name: desktop, width: 1440, height: 900 }
+  # - { name: mobile, width: 390, height: 844 }
+output_dir: runs

@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Setting up sample data (Nirman example) · regress</title><style>
+:root{--bg:#fbfbfc;--card:#fff;--ink:#1c2230;--mute:#5d6577;--line:#e4e7ee;--accent:#2d5fd3;--code:#f2f4f8;--pre:#141a26}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1180px;margin:0 auto}
+nav{position:sticky;top:0;height:100vh;overflow:auto;padding:32px 20px;border-right:1px solid var(--line);font-size:14px}
+nav .brand{font-weight:700;margin-bottom:4px}nav .sub{color:var(--mute);font-size:12px;margin-bottom:20px}
+nav a{display:block;color:var(--mute);text-decoration:none;padding:3px 0}nav a:hover{color:var(--accent)}
+nav .l3{padding-left:14px;font-size:13px}nav .docs{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+nav .docs a.on{color:var(--ink);font-weight:600}
+main{padding:40px 56px 96px;min-width:0}
+h1{font-size:30px;line-height:1.25;margin:0 0 12px}h2{font-size:22px;margin:48px 0 12px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:17px;margin:32px 0 8px}a.anchor{color:var(--line);text-decoration:none;margin-left:6px;font-weight:400}
+h1:hover a.anchor,h2:hover a.anchor,h3:hover a.anchor{color:var(--mute)}
+p,li{max-width:76ch}a{color:var(--accent)}
+code{font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{position:relative;background:var(--pre);color:#e6e9f0;padding:16px 18px;border-radius:8px;overflow:auto;max-width:100%}
+pre code{background:none;padding:0;color:inherit;font-size:13px}
+pre button{position:absolute;top:8px;right:8px;font:12px system-ui;background:#2a3346;color:#cfd5e2;border:0;border-radius:5px;padding:3px 8px;cursor:pointer;opacity:.7}
+pre button:hover{opacity:1}
+table{border-collapse:collapse;margin:16px 0;font-size:14.5px;display:block;overflow:auto}
+th,td{border:1px solid var(--line);padding:7px 12px;text-align:left;vertical-align:top}th{background:var(--code)}
+blockquote{margin:16px 0;padding:8px 16px;border-left:3px solid var(--accent);background:#f3f6fd;color:var(--mute)}
+hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+@media (max-width:860px){.layout{grid-template-columns:1fr}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 20px 64px}}
+.diagram{margin:24px 0;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:auto}
+.diagram svg{display:block;width:100%;height:auto;min-width:680px}
+.diagram figcaption{color:var(--mute);font-size:13.5px;margin-top:10px}
+.diagram .bx{fill:#fff;stroke:#c9d0dd;stroke-width:1.2}.diagram .bx.ac{fill:#eef3fe;stroke:#2d5fd3}
+.diagram .bx.ok{fill:#ecf7f0;stroke:#1f8a4c}.diagram .bx.warn{fill:#fff6e8;stroke:#b26a00}
+.diagram .grp{fill:#f7f8fb;stroke:#9aa3b5;stroke-dasharray:5 4}
+.diagram .t{font:600 14px system-ui,-apple-system,sans-serif;fill:var(--ink)}.diagram .t.pass-no{fill:#c62f45}
+.diagram .s{font:12.5px system-ui,-apple-system,sans-serif;fill:var(--mute)}
+.diagram .m{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#3d4558;white-space:pre}
+.diagram .ln{stroke:#7a8396;stroke-width:1.5;fill:none}.diagram .hd{fill:#7a8396}
+.diagram .cut{stroke:#9aa3b5;stroke-dasharray:4 3}.diagram .blk{fill:#d5dae4}.diagram .blk.chg{fill:#f3c5cc;stroke:#c62f45}
+@media print{nav{display:none}.layout{display:block}pre{white-space:pre-wrap}pre button{display:none}}
+</style></head>
+<body><div class="layout">
+<nav><div class="brand">regress</div><div class="sub">Visual regression across releases</div>
+<a href="#1-where-seeding-sits-in-a-run">1. Where seeding sits in a run</a><a href="#2-pick-the-data">2. Pick the data</a><a href="#3-find-the-api-calls">3. Find the API calls</a><a href="#4-write-the-seed-file">4. Write the seed file</a><a class="l3" href="#step-fields">Step fields</a><a class="l3" href="#templates">Templates</a><a href="#5-aggregations-and-background-jobs">5. Aggregations and background jobs</a><a href="#6-users-and-credentials">6. Users and credentials</a><a href="#7-seeding-a-shared-already-deployed-qa-environment">7. Seeding a shared, already-deployed QA environment</a><a href="#8-check-it-by-hand">8. Check it by hand</a><div class="docs"><a href="adding-a-new-repo.html">Adding a new repo</a><a href="getting-started.html">Getting started</a><a href="how-it-works.html">How it works</a><a href="sample-data-setup.html" class=on>Sample data setup</a></div></nav>
+<main><h1 id="setting-up-sample-data-nirman-example">Setting up sample data (Nirman example)<a class="anchor" href="#setting-up-sample-data-nirman-example" title="Permanent link">#</a></h1>
+<p>Visual regression only works when both versions show <strong>the same data</strong>. This guide shows how
+to define that data once, as a seed file, and have the framework load it into each version
+through the app's own API before screenshots are taken.</p>
+<p>Nirman (<a href="https://github.com/SreekeshOkky/Nirman">SreekeshOkky/Nirman</a>) is the worked example.
+Its files are in <a href="../apps/nirman/">apps/nirman/</a>.</p>
+<hr />
+<h2 id="1-where-seeding-sits-in-a-run">1. Where seeding sits in a run<a class="anchor" href="#1-where-seeding-sits-in-a-run" title="Permanent link">#</a></h2>
+<pre><code>for each version (stable, then new):
+  provision      git mode: build the ref locally  |  url mode: nothing (already deployed)
+  login (UI)     Playwright signs in with the target's credentials
+  token          profile.auth.token_js reads the API token from the logged-in page
+  seed           replay apps/&lt;app&gt;/seed/data.json against api_base_url
+  hooks          post_seed_hooks: trigger aggregation jobs and wait until they finish
+  capture        crawl + screenshot every feature
+compare + report
+</code></pre>
+<p>Seeding runs <strong>after</strong> login because most apps hand out the API token at login. Reading the
+token from the browser means the framework needs no separate auth code per app.</p>
+<h2 id="2-pick-the-data">2. Pick the data<a class="anchor" href="#2-pick-the-data" title="Permanent link">#</a></h2>
+<p>Aim for data that makes every page show something meaningful:</p>
+<table>
+<thead>
+<tr>
+<th>Goal</th>
+<th>Nirman choice</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Every list and table has rows</td>
+<td>2 sites, 20 ledger entries, 3 notes</td>
+</tr>
+<tr>
+<td>Charts and totals have more than one bucket</td>
+<td>Entries spread over Aug, Sep and Oct 2026, across 9 categories, income and expense</td>
+</tr>
+<tr>
+<td>Pagination or empty states, if you want them covered</td>
+<td>Site 2 has only 4 entries (short list)</td>
+</tr>
+<tr>
+<td>Custom data, not just defaults</td>
+<td>One user category, "Interior Works"</td>
+</tr>
+<tr>
+<td><strong>Nothing depends on "now"</strong></td>
+<td>Fixed dates. The browser clock is frozen at <code>2026-10-31</code> (<code>capture.freeze_time</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>Fixed dates and a frozen clock matter. Without them, "This month", "3 days ago" or a chart
+window shift between the two runs, and every page shows up as a diff.</p>
+<h2 id="3-find-the-api-calls">3. Find the API calls<a class="anchor" href="#3-find-the-api-calls" title="Permanent link">#</a></h2>
+<p>For each entity, find the create endpoint, its required fields, and a list endpoint (used for
+idempotency). For Nirman (from <code>api/routes.py</code> and <code>api/schemas.py</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Entity</th>
+<th>Create</th>
+<th>List (for <code>find</code>)</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>User category</td>
+<td><code>POST /api/categories</code> <code>{name, type}</code></td>
+<td>–</td>
+<td>Returns 409 if the name exists, so allow it</td>
+</tr>
+<tr>
+<td>Site</td>
+<td><code>POST /api/sites</code> <code>{name, location, client_name, budget, start_date, ...}</code></td>
+<td><code>GET /api/sites</code>, a plain list</td>
+<td>Builder only. Default categories are created by a DB trigger</td>
+</tr>
+<tr>
+<td>Site categories</td>
+<td>–</td>
+<td><code>GET /api/sites/{id}/categories</code></td>
+<td>Needed to turn a category <strong>name</strong> into its id</td>
+</tr>
+<tr>
+<td>Ledger entry</td>
+<td><code>POST /api/sites/{id}/ledger</code> <code>{entry_type, category_id, amount, entry_date, paid_to, description, payment_method}</code></td>
+<td><code>GET /api/sites/{id}/ledger?page_size=100</code> returns <code>{items: [...]}</code></td>
+<td><code>paid_to</code> exists only in newer versions</td>
+</tr>
+<tr>
+<td>Note</td>
+<td><code>POST /api/sites/{id}/notes</code> <code>{content}</code></td>
+<td><code>GET /api/sites/{id}/notes</code></td>
+<td>Feature flag <code>notes</code></td>
+</tr>
+</tbody>
+</table>
+<p>Tip: the quickest way to find these is to click through the app once with the browser DevTools
+network tab open (or the Playwright MCP's <code>browser_network_requests</code>) and copy the requests
+the UI makes.</p>
+<h2 id="4-write-the-seed-file">4. Write the seed file<a class="anchor" href="#4-write-the-seed-file" title="Permanent link">#</a></h2>
+<p><code>apps/&lt;app&gt;/seed/data.json</code> (YAML works too) is a list of <strong>steps</strong> run in order. Each step's
+response is saved under its <code>id</code>, so later steps can use it.</p>
+<pre><code class="language-jsonc">{
+  &quot;vars&quot;: {},                       // your own constants, used as {{vars.name}}
+  &quot;steps&quot;: [
+    {
+      &quot;id&quot;: &quot;cat_custom&quot;,
+      &quot;method&quot;: &quot;POST&quot;, &quot;path&quot;: &quot;/categories&quot;,
+      &quot;body&quot;: {&quot;name&quot;: &quot;Interior Works&quot;, &quot;type&quot;: &quot;expense&quot;},
+      &quot;allow_status&quot;: [409]          // already exists: fine
+    },
+    {
+      &quot;id&quot;: &quot;site_main&quot;,
+      &quot;method&quot;: &quot;POST&quot;, &quot;path&quot;: &quot;/sites&quot;,
+      &quot;find&quot;: {&quot;path&quot;: &quot;/sites&quot;, &quot;match&quot;: {&quot;name&quot;: &quot;Lakeview Villa&quot;}},   // reuse if present
+      &quot;body&quot;: {&quot;name&quot;: &quot;Lakeview Villa&quot;, &quot;location&quot;: &quot;Whitefield, Bengaluru&quot;,
+               &quot;client_name&quot;: &quot;Mehta family&quot;, &quot;budget&quot;: 4500000,
+               &quot;start_date&quot;: &quot;2026-08-01&quot;, &quot;expected_end_date&quot;: &quot;2027-06-30&quot;}
+    },
+    {
+      &quot;id&quot;: &quot;cats_main&quot;,
+      &quot;method&quot;: &quot;GET&quot;, &quot;path&quot;: &quot;/sites/{{site_main.id}}/categories&quot;
+    },
+    {
+      &quot;id&quot;: &quot;ledger_main&quot;,
+      &quot;method&quot;: &quot;POST&quot;, &quot;path&quot;: &quot;/sites/{{site_main.id}}/ledger&quot;,
+      &quot;items&quot;: [
+        {&quot;type&quot;: &quot;income&quot;,  &quot;cat&quot;: &quot;Client payment&quot;, &quot;amount&quot;: 500000, &quot;date&quot;: &quot;2026-08-02&quot;,
+         &quot;paid_to&quot;: &quot;Mehta family&quot;, &quot;desc&quot;: &quot;First milestone payment&quot;, &quot;method&quot;: &quot;bank_transfer&quot;},
+        {&quot;type&quot;: &quot;expense&quot;, &quot;cat&quot;: &quot;Materials&quot;, &quot;amount&quot;: 84250, &quot;date&quot;: &quot;2026-08-05&quot;,
+         &quot;paid_to&quot;: &quot;Sri Balaji Cements&quot;, &quot;desc&quot;: &quot;Cement 200 bags&quot;, &quot;method&quot;: &quot;upi&quot;}
+      ],
+      &quot;find&quot;: {&quot;path&quot;: &quot;/sites/{{site_main.id}}/ledger&quot;, &quot;query&quot;: {&quot;page_size&quot;: 100},
+               &quot;match&quot;: {&quot;description&quot;: &quot;{{item.desc}}&quot;}},
+      &quot;body&quot;: {
+        &quot;entry_type&quot;: &quot;{{item.type}}&quot;,
+        &quot;category_id&quot;: &quot;{{cats_main[name={{item.cat}}].id}}&quot;,
+        &quot;amount&quot;: &quot;{{item.amount}}&quot;,
+        &quot;entry_date&quot;: &quot;{{item.date}}&quot;,
+        &quot;paid_to&quot;: &quot;{{item.paid_to}}&quot;,
+        &quot;description&quot;: &quot;{{item.desc}}&quot;,
+        &quot;payment_method&quot;: &quot;{{item.method}}&quot;
+      },
+      &quot;drop_on_422&quot;: [&quot;paid_to&quot;]
+    }
+  ]
+}
+</code></pre>
+<h3 id="step-fields">Step fields<a class="anchor" href="#step-fields" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>Name for the step's response. With <code>items</code>, it holds a list of responses</td>
+</tr>
+<tr>
+<td><code>method</code>, <code>path</code></td>
+<td>HTTP call, relative to the target's <code>api_base_url</code></td>
+</tr>
+<tr>
+<td><code>body</code>, <code>query</code></td>
+<td>JSON body and query string, after template rendering</td>
+</tr>
+<tr>
+<td><code>items</code></td>
+<td>Repeat the step once per item. Inside the step, <code>{{item.x}}</code> is the current item</td>
+</tr>
+<tr>
+<td><code>find</code></td>
+<td>Before creating, <code>GET find.path</code> and reuse the first row that matches every field in <code>find.match</code>. This is what makes re-running safe on a shared QA deployment. A paginated <code>{items: [...]}</code> response is understood; set <code>list_key</code> for other wrappers</td>
+</tr>
+<tr>
+<td><code>allow_status</code></td>
+<td>Status codes that are not errors (for example 409 Conflict)</td>
+</tr>
+<tr>
+<td><code>drop_on_422</code></td>
+<td>Fields to remove and retry without, if the version rejects the body with 422. This keeps one seed file working for older and newer versions</td>
+</tr>
+</tbody>
+</table>
+<h3 id="templates">Templates<a class="anchor" href="#templates" title="Permanent link">#</a></h3>
+<ul>
+<li><code>{{site_main.id}}</code> gives a field of an earlier step's response.</li>
+<li><code>{{cats_main[name=Materials].id}}</code> picks from a list response by a field (case-insensitive).</li>
+<li>Templates can nest: <code>{{cats_main[name={{item.cat}}].id}}</code>.</li>
+<li><code>{{vars.x}}</code> reads from <code>vars</code>, and <code>{{run_tag}}</code> reads from <code>profile.run_tag</code>.</li>
+<li>If a template is the <strong>whole</strong> value, the original type is kept (numbers stay numbers).</li>
+</ul>
+<p>Do not confuse these with <code>${env:NAME}</code> in the YAML configs. That form reads environment
+variables and is used for credentials.</p>
+<h2 id="5-aggregations-and-background-jobs">5. Aggregations and background jobs<a class="anchor" href="#5-aggregations-and-background-jobs" title="Permanent link">#</a></h2>
+<p>Many apps compute reports asynchronously, so data must be "ready" before the screenshots.
+Declare that in <code>profile.yaml</code>:</p>
+<pre><code class="language-yaml">post_seed_hooks:
+  - method: POST
+    path: /admin/aggregations/run          # trigger
+    body: {scope: &quot;all&quot;}
+    wait_for:                               # poll until done
+      path: /admin/aggregations/status
+      until: {state: &quot;done&quot;}
+      timeout_s: 600
+      interval_s: 10
+</code></pre>
+<p>Nirman computes totals when a page is requested, so its <code>post_seed_hooks</code> is empty.</p>
+<h2 id="6-users-and-credentials">6. Users and credentials<a class="anchor" href="#6-users-and-credentials" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>Git mode (local builds):</strong> the profile's <code>git.credentials</code> are test values. Nirman's <code>up.sh</code>
+  passes them to <code>scripts/seed_builder.py</code>, which creates the account with the <code>builder</code> role,
+  so a fresh clone needs no manual sign-up.</li>
+<li><strong>URL mode (deployed QA):</strong> the account must already exist. Credentials come from environment
+  variables referenced in the config (<code>${env:STABLE_USER}</code>), never from files.</li>
+</ul>
+<h2 id="7-seeding-a-shared-already-deployed-qa-environment">7. Seeding a shared, already-deployed QA environment<a class="anchor" href="#7-seeding-a-shared-already-deployed-qa-environment" title="Permanent link">#</a></h2>
+<ul>
+<li>Give every create step a <code>find</code> so a second run reuses the records instead of duplicating
+  them. Duplicates would change list lengths and break the comparison.</li>
+<li>Use the <strong>same seed file</strong> for stable and new so both get identical data.</li>
+<li>If a QA environment has extra data you do not control, mask or hide those regions in
+  <code>pages.yaml</code> (<code>masks:</code> / <code>hide:</code>), or point the comparison at a dedicated test tenant or account.</li>
+<li>Set <code>seed: false</code> on a target whose data is loaded some other way (for example a DB snapshot).</li>
+</ul>
+<h2 id="8-check-it-by-hand">8. Check it by hand<a class="anchor" href="#8-check-it-by-hand" title="Permanent link">#</a></h2>
+<pre><code class="language-bash"># local Nirman: bring one version up and leave it running
+REGRESS_KEEP_UP=1 .venv/bin/python -m regress run -c config/nirman-git.yaml --stable main --new main --features home
+# then open http://localhost:8080 and sign in with the git.credentials in apps/nirman/profile.yaml
+</code></pre>
+<p>The seed context of every run is saved to <code>runs/&lt;id&gt;/seed/&lt;label&gt;.json</code>, so you can see
+exactly what was created or reused.</p></main></div><script>
+document.querySelectorAll('pre').forEach(pre=>{const b=document.createElement('button');b.textContent='Copy';
+b.onclick=()=>{navigator.clipboard.writeText(pre.innerText.replace(/Copy$/,'').trim());b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)};pre.appendChild(b)});
+</script></body></html>

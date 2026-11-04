@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How regress works · regress</title><style>
+:root{--bg:#fbfbfc;--card:#fff;--ink:#1c2230;--mute:#5d6577;--line:#e4e7ee;--accent:#2d5fd3;--code:#f2f4f8;--pre:#141a26}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1180px;margin:0 auto}
+nav{position:sticky;top:0;height:100vh;overflow:auto;padding:32px 20px;border-right:1px solid var(--line);font-size:14px}
+nav .brand{font-weight:700;margin-bottom:4px}nav .sub{color:var(--mute);font-size:12px;margin-bottom:20px}
+nav a{display:block;color:var(--mute);text-decoration:none;padding:3px 0}nav a:hover{color:var(--accent)}
+nav .l3{padding-left:14px;font-size:13px}nav .docs{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+nav .docs a.on{color:var(--ink);font-weight:600}
+main{padding:40px 56px 96px;min-width:0}
+h1{font-size:30px;line-height:1.25;margin:0 0 12px}h2{font-size:22px;margin:48px 0 12px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:17px;margin:32px 0 8px}a.anchor{color:var(--line);text-decoration:none;margin-left:6px;font-weight:400}
+h1:hover a.anchor,h2:hover a.anchor,h3:hover a.anchor{color:var(--mute)}
+p,li{max-width:76ch}a{color:var(--accent)}
+code{font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{position:relative;background:var(--pre);color:#e6e9f0;padding:16px 18px;border-radius:8px;overflow:auto;max-width:100%}
+pre code{background:none;padding:0;color:inherit;font-size:13px}
+pre button{position:absolute;top:8px;right:8px;font:12px system-ui;background:#2a3346;color:#cfd5e2;border:0;border-radius:5px;padding:3px 8px;cursor:pointer;opacity:.7}
+pre button:hover{opacity:1}
+table{border-collapse:collapse;margin:16px 0;font-size:14.5px;display:block;overflow:auto}
+th,td{border:1px solid var(--line);padding:7px 12px;text-align:left;vertical-align:top}th{background:var(--code)}
+blockquote{margin:16px 0;padding:8px 16px;border-left:3px solid var(--accent);background:#f3f6fd;color:var(--mute)}
+hr{border:0;border-top:1px solid var(--line);margin:32px 0}
+@media (max-width:860px){.layout{grid-template-columns:1fr}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 20px 64px}}
+.diagram{margin:24px 0;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:auto}
+.diagram svg{display:block;width:100%;height:auto;min-width:680px}
+.diagram figcaption{color:var(--mute);font-size:13.5px;margin-top:10px}
+.diagram .bx{fill:#fff;stroke:#c9d0dd;stroke-width:1.2}.diagram .bx.ac{fill:#eef3fe;stroke:#2d5fd3}
+.diagram .bx.ok{fill:#ecf7f0;stroke:#1f8a4c}.diagram .bx.warn{fill:#fff6e8;stroke:#b26a00}
+.diagram .grp{fill:#f7f8fb;stroke:#9aa3b5;stroke-dasharray:5 4}
+.diagram .t{font:600 14px system-ui,-apple-system,sans-serif;fill:var(--ink)}.diagram .t.pass-no{fill:#c62f45}
+.diagram .s{font:12.5px system-ui,-apple-system,sans-serif;fill:var(--mute)}
+.diagram .m{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#3d4558;white-space:pre}
+.diagram .ln{stroke:#7a8396;stroke-width:1.5;fill:none}.diagram .hd{fill:#7a8396}
+.diagram .cut{stroke:#9aa3b5;stroke-dasharray:4 3}.diagram .blk{fill:#d5dae4}.diagram .blk.chg{fill:#f3c5cc;stroke:#c62f45}
+@media print{nav{display:none}.layout{display:block}pre{white-space:pre-wrap}pre button{display:none}}
+</style></head>
+<body><div class="layout">
+<nav><div class="brand">regress</div><div class="sub">Visual regression across releases</div>
+<a href="#what-it-is-for">What it is for</a><a href="#the-big-picture">The big picture</a><a href="#what-happens-in-a-run">What happens in a run</a><a href="#where-the-versions-come-from">Where the versions come from</a><a href="#same-data-on-both-sides">Same data on both sides</a><a href="#making-screenshots-repeatable">Making screenshots repeatable</a><a href="#finding-and-pairing-pages">Finding and pairing pages</a><a href="#how-the-diff-works">How the diff works</a><a href="#what-a-run-leaves-behind">What a run leaves behind</a><a href="#code-map">Code map</a><a href="#extension-points">Extension points</a><a href="#design-decisions-and-limits">Design decisions and limits</a><div class="docs"><a href="adding-a-new-repo.html">Adding a new repo</a><a href="getting-started.html">Getting started</a><a href="how-it-works.html" class=on>How it works</a><a href="sample-data-setup.html">Sample data setup</a></div></nav>
+<main><h1 id="how-regress-works">How regress works<a class="anchor" href="#how-regress-works" title="Permanent link">#</a></h1>
+<p><code>regress</code> answers one question before a release: <strong>what visibly changed between version A and
+version B of this web app?</strong> It brings up both versions, gives them the same data, screenshots
+every page the same way, and diffs the screenshots with a buffer that ignores noise and small
+layout shifts. The result is an HTML report a person can review in minutes and a
+<code>summary.json</code> plus exit code that a pipeline can gate on.</p>
+<p>This page explains what happens inside a run. For commands and configuration, see the
+existing guides: <a href="getting-started.html">Getting started</a>,
+<a href="adding-a-new-repo.html">Adding a new repo</a> and <a href="sample-data-setup.html">Sample data setup</a>.</p>
+<h2 id="what-it-is-for">What it is for<a class="anchor" href="#what-it-is-for" title="Permanent link">#</a></h2>
+<p>Unit and API tests check behaviour, not looks. A CSS refactor, a dependency upgrade or a moved
+route can break a page that every test still passes. Manual click-through before each release
+is slow and misses things. <code>regress</code> makes that check mechanical:</p>
+<ul>
+<li><strong>Release sign-off.</strong> Compare the current production build with the release candidate in QA.</li>
+<li><strong>Refactors.</strong> A change that should not alter the UI should produce zero failed pages.</li>
+<li><strong>Reviewing a branch.</strong> Build <code>main</code> and a feature branch locally and see every page that moved.</li>
+<li><strong>Upgrades.</strong> Framework, design-system or browser-support changes, checked page by page.</li>
+</ul>
+<p>It is not a unit-test replacement and does not inspect the DOM. It compares pixels, after
+removing the sources of noise that make naive screenshot diffs useless.</p>
+<h2 id="the-big-picture">The big picture<a class="anchor" href="#the-big-picture" title="Permanent link">#</a></h2>
+<figure class="diagram">
+<svg viewBox="0 0 900 250" role="img" aria-label="Pipeline: inputs, provision, seed and capture, compare, outputs">
+<defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd"/></marker></defs>
+<rect class="grp" x="188" y="22" width="364" height="190" rx="12"/>
+<text class="s" x="370" y="234" text-anchor="middle">runs for stable, then again for new (one version at a time)</text>
+<rect class="bx" x="10" y="40" width="160" height="150" rx="8"/>
+<text class="t" x="24" y="68">Inputs</text>
+<text class="m" x="24" y="92">config/&lt;run&gt;.yaml</text>
+<text class="m" x="24" y="112">apps/&lt;app&gt;/</text>
+<text class="s" x="24" y="134">profile · pages · seed</text>
+<text class="s" x="24" y="152">capture.py (optional)</text>
+<rect class="bx ac" x="200" y="40" width="150" height="150" rx="8"/>
+<text class="t" x="214" y="68">1 · Provision</text>
+<text class="s" x="214" y="92">git: worktree + up.sh</text>
+<text class="s" x="214" y="112">url: already deployed</text>
+<text class="s" x="214" y="132">wait until ready</text>
+<rect class="bx ac" x="380" y="40" width="160" height="150" rx="8"/>
+<text class="t" x="394" y="68">2 · Seed &amp; capture</text>
+<text class="s" x="394" y="92">log in (Playwright)</text>
+<text class="s" x="394" y="112">seed via the API</text>
+<text class="s" x="394" y="132">crawl + feature map</text>
+<text class="s" x="394" y="152">full-page screenshots</text>
+<rect class="bx ac" x="570" y="40" width="150" height="150" rx="8"/>
+<text class="t" x="584" y="68">3 · Compare</text>
+<text class="s" x="584" y="92">pair by feature</text>
+<text class="s" x="584" y="112">buffered pixel diff</text>
+<text class="s" x="584" y="132">pass / fail per page</text>
+<rect class="bx ok" x="750" y="40" width="140" height="150" rx="8"/>
+<text class="t" x="764" y="68">Outputs</text>
+<text class="m" x="764" y="92">report.html</text>
+<text class="m" x="764" y="112">summary.json</text>
+<text class="s" x="764" y="134">exit code 0 / 1</text>
+<path class="ln" d="M170,115 H198" marker-end="url(#a1)"/>
+<path class="ln" d="M350,115 H378" marker-end="url(#a1)"/>
+<path class="ln" d="M540,115 H568" marker-end="url(#a1)"/>
+<path class="ln" d="M720,115 H748" marker-end="url(#a1)"/>
+</svg>
+<figcaption>Everything app-specific lives in <code>apps/&lt;app&gt;/</code>; the framework in <code>regress/</code> is the same for every app.</figcaption>
+</figure>
+
+<p>Two kinds of input drive a run:</p>
+<ul>
+<li>A <strong>run config</strong> (<code>config/*.yaml</code>) says <em>which two versions</em> to compare (git refs or URLs),
+  the buffer, the viewports and per-page overrides.</li>
+<li>An <strong>app profile</strong> (<code>apps/&lt;app&gt;/</code>) says <em>how to use the app</em>: how to bring it up, log in,
+  read the API token, seed data, which pages exist, and what to mask.</li>
+</ul>
+<p>Splitting them means one app profile serves many comparisons (QA vs. prod, branch vs. <code>main</code>),
+and a new app needs only a new profile, not new framework code.</p>
+<h2 id="what-happens-in-a-run">What happens in a run<a class="anchor" href="#what-happens-in-a-run" title="Permanent link">#</a></h2>
+<figure class="diagram">
+<svg viewBox="0 0 900 1010" role="img" aria-label="Run lifecycle flowchart">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd"/></marker></defs>
+<rect class="grp" x="180" y="190" width="715" height="626" rx="12"/>
+<text class="s" x="194" y="210">for target in [stable, new]</text>
+<text class="s" x="198" y="511" text-anchor="middle" transform="rotate(-90 198 511)">then the new version</text>
+<rect class="bx" x="250" y="20" width="400" height="66" rx="8"/>
+<text class="t" x="266" y="42">Load config</text>
+<text class="s" x="266" y="60">run config + app profile, ${env:VAR}, CLI flags</text>
+<text class="m" x="266" y="77">regress/config.py</text>
+<rect class="bx" x="250" y="106" width="400" height="66" rx="8"/>
+<text class="t" x="266" y="128">Prepare targets</text>
+<text class="s" x="266" y="146">git: clone, resolve refs · url: label by host</text>
+<text class="m" x="266" y="163">provision/git_target.py · url_target.py</text>
+<rect class="bx ac" x="250" y="220" width="400" height="66" rx="8"/>
+<text class="t" x="266" y="242">Bring the version up</text>
+<text class="s" x="266" y="260">git: worktree → up.sh → wait for ready_url · url: ping</text>
+<text class="m" x="266" y="277">provisioned() enter</text>
+<rect class="bx ac" x="250" y="306" width="400" height="66" rx="8"/>
+<text class="t" x="266" y="328">Open a frozen browser</text>
+<text class="s" x="266" y="346">fixed clock, timezone, locale · animations off</text>
+<text class="m" x="266" y="363">capture/browser.py · Session</text>
+<rect class="bx ac" x="250" y="392" width="400" height="66" rx="8"/>
+<text class="t" x="266" y="414">Log in</text>
+<text class="s" x="266" y="432">profile login.steps, or login() in capture.py</text>
+<text class="m" x="266" y="449">Session.login()</text>
+<polygon class="bx warn" points="450,478 560,511 450,544 340,511"/>
+<text class="t" x="450" y="516" text-anchor="middle">seed: true?</text>
+<rect class="bx ac" x="660" y="478" width="230" height="66" rx="8"/>
+<text class="t" x="676" y="500">Seed via the API</text>
+<text class="s" x="676" y="518">token_js → steps → hooks</text>
+<text class="m" x="676" y="535">regress/seed.py</text>
+<rect class="bx ac" x="250" y="564" width="400" height="66" rx="8"/>
+<text class="t" x="266" y="586">Discover pages</text>
+<text class="s" x="266" y="604">BFS crawl + pages.yaml routes → feature list</text>
+<text class="m" x="266" y="621">capture/crawler.py · manifest.py</text>
+<rect class="bx ac" x="250" y="650" width="400" height="66" rx="8"/>
+<text class="t" x="266" y="672">Screenshot each feature × viewport</text>
+<text class="s" x="266" y="690">full page, masks and hide applied</text>
+<text class="m" x="266" y="707">screenshots/&lt;feature&gt;/&lt;label&gt;.png</text>
+<rect class="bx ac" x="250" y="736" width="400" height="66" rx="8"/>
+<text class="t" x="266" y="758">Tear down</text>
+<text class="s" x="266" y="776">down.sh (skipped when REGRESS_KEEP_UP=1)</text>
+<text class="m" x="266" y="793">provisioned() exit</text>
+<rect class="bx" x="250" y="840" width="400" height="66" rx="8"/>
+<text class="t" x="266" y="862">Compare and report</text>
+<text class="s" x="266" y="880">pair by feature · buffered diff · report + summary</text>
+<text class="m" x="266" y="897">compare/report.py · diff.py</text>
+<rect class="bx ok" x="250" y="926" width="400" height="66" rx="8"/>
+<text class="t" x="266" y="948">Exit</text>
+<text class="s" x="266" y="966">0 if nothing failed or errored, else 1</text>
+<text class="m" x="266" y="983">CI can gate on this</text>
+<path class="ln" d="M450,86 V104" marker-end="url(#a2)"/>
+<path class="ln" d="M450,172 V218" marker-end="url(#a2)"/>
+<path class="ln" d="M450,286 V304" marker-end="url(#a2)"/>
+<path class="ln" d="M450,372 V390" marker-end="url(#a2)"/>
+<path class="ln" d="M450,458 V476" marker-end="url(#a2)"/>
+<path class="ln" d="M560,511 H658" marker-end="url(#a2)"/>
+<text class="s" x="598" y="503">yes</text>
+<path class="ln" d="M450,544 V562" marker-end="url(#a2)"/>
+<text class="s" x="460" y="558">no</text>
+<path class="ln" d="M775,544 V597 H652" marker-end="url(#a2)"/>
+<path class="ln" d="M450,630 V648" marker-end="url(#a2)"/>
+<path class="ln" d="M450,716 V734" marker-end="url(#a2)"/>
+<path class="ln" d="M250,769 H215 V253 H248" marker-end="url(#a2)"/>
+<path class="ln" d="M450,802 V838" marker-end="url(#a2)"/>
+<path class="ln" d="M450,906 V924" marker-end="url(#a2)"/>
+</svg>
+<figcaption><code>python -m regress run</code>, from config to exit code. The blue steps run once per version.</figcaption>
+</figure>
+
+<p>Notes on the steps that are not obvious from the diagram:</p>
+<ul>
+<li><strong>Labels.</strong> Each version gets a label that names its screenshots: <code>stable_&lt;sha7&gt;</code> in git mode,
+  <code>stable_&lt;host&gt;</code> (or your <code>label:</code>) in URL mode. If both URL targets resolve to the same label,
+  <code>_a</code> / <code>_b</code> is appended so files never collide.</li>
+<li><strong>One version at a time.</strong> In git mode the stable build is brought up, captured and torn down
+  before the new build starts. Both run on the same ports and origin, so cookies, CORS and
+  absolute URLs behave identically and the screenshots are comparable.</li>
+<li><strong>Seeding happens after login,</strong> because the API token usually only exists in the logged-in
+  page. The token is read with the profile's <code>auth.token_js</code>, the seed is replayed, aggregation
+  hooks run, and the page is reloaded so the UI shows the new data.</li>
+<li><strong>Errors don't stop the run.</strong> A page that throws while capturing is recorded in
+  <code>pages/&lt;label&gt;.json</code> and shows up as an <em>error</em> row in the report; the other pages continue.</li>
+<li><strong><code>compare</code> re-diffs without recapturing.</strong> <code>regress compare --run runs/&lt;id&gt;</code> re-runs only the
+  last step with new buffer flags, so tuning the buffer takes seconds.</li>
+<li><strong><code>discover</code></strong> logs in to a running app and prints what the crawler and <code>pages.yaml</code> resolve
+  to, without screenshotting anything. Use it when writing a new <code>pages.yaml</code>.</li>
+</ul>
+<h2 id="where-the-versions-come-from">Where the versions come from<a class="anchor" href="#where-the-versions-come-from" title="Permanent link">#</a></h2>
+<p><strong>URL mode</strong> (real use) points at two deployed environments. Nothing is built; the provisioner
+only labels the targets and checks that each URL is reachable. Credentials come from
+environment variables (<code>${env:STABLE_PASS}</code>), never from the config file.</p>
+<p><strong>Git mode</strong> (demo and branch review) builds two refs of the app's repository locally:</p>
+<figure class="diagram">
+<svg viewBox="0 0 900 280" role="img" aria-label="Git mode provisioning">
+<defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd"/></marker></defs>
+<rect class="bx" x="20" y="20" width="190" height="80" rx="8"/>
+<text class="t" x="34" y="48">Clone once</text>
+<text class="m" x="34" y="70">.cache/repos/&lt;app&gt;</text>
+<text class="s" x="34" y="88">later runs: git fetch</text>
+<rect class="bx" x="240" y="20" width="190" height="80" rx="8"/>
+<text class="t" x="254" y="48">Resolve ref</text>
+<text class="s" x="254" y="70">branch, tag, sha, HEAD~N</text>
+<text class="s" x="254" y="88">HEAD = remote default</text>
+<rect class="bx" x="460" y="20" width="190" height="80" rx="8"/>
+<text class="t" x="474" y="48">Add worktree</text>
+<text class="m" x="474" y="70">.work/&lt;app&gt;/&lt;sha7&gt;</text>
+<text class="s" x="474" y="88">detached, reused</text>
+<rect class="bx ac" x="680" y="20" width="190" height="80" rx="8"/>
+<text class="t" x="694" y="48">Run up.sh</text>
+<text class="s" x="694" y="70">cwd = worktree</text>
+<text class="m" x="694" y="88">REGRESS_USER / _PASS</text>
+<rect class="bx ac" x="680" y="180" width="190" height="80" rx="8"/>
+<text class="t" x="694" y="208">Wait until ready</text>
+<text class="s" x="694" y="230">poll ready_url until</text>
+<text class="s" x="694" y="248">status &lt; 500</text>
+<rect class="bx ok" x="460" y="180" width="190" height="80" rx="8"/>
+<text class="t" x="474" y="208">Seed &amp; capture</text>
+<text class="s" x="474" y="230">same steps as URL mode</text>
+<rect class="bx ac" x="240" y="180" width="190" height="80" rx="8"/>
+<text class="t" x="254" y="208">Run down.sh</text>
+<text class="s" x="254" y="230">skipped when</text>
+<text class="m" x="254" y="248">REGRESS_KEEP_UP=1</text>
+<rect class="bx" x="20" y="180" width="190" height="80" rx="8"/>
+<text class="t" x="34" y="208">Next ref</text>
+<text class="s" x="34" y="230">same ports, same origin</text>
+<path class="ln" d="M210,60 H238" marker-end="url(#a3)"/>
+<path class="ln" d="M430,60 H458" marker-end="url(#a3)"/>
+<path class="ln" d="M650,60 H678" marker-end="url(#a3)"/>
+<path class="ln" d="M775,100 V178" marker-end="url(#a3)"/>
+<path class="ln" d="M680,220 H652" marker-end="url(#a3)"/>
+<path class="ln" d="M460,220 H432" marker-end="url(#a3)"/>
+<path class="ln" d="M240,220 H212" marker-end="url(#a3)"/>
+</svg>
+<figcaption>Worktrees are keyed by commit, so re-running the same comparison reuses them. <code>up.sh</code> may patch the worktree (ports, flags) but never commits.</figcaption>
+</figure>
+
+<p>The framework knows nothing about Docker, Supabase or any stack: <code>up.sh</code> and <code>down.sh</code> in the
+app profile do the app-specific work. How to write them is in
+<a href="adding-a-new-repo.html#upsh-downsh">Adding a new repo</a>.</p>
+<h2 id="same-data-on-both-sides">Same data on both sides<a class="anchor" href="#same-data-on-both-sides" title="Permanent link">#</a></h2>
+<p>Two versions with different data would differ on every page. So the same seed file
+(<code>apps/&lt;app&gt;/seed/data.json</code>) is replayed into each version <strong>through its public HTTP API</strong>,
+not the database. That keeps seeding independent of the schema, which is exactly what changes
+between releases. Steps can find existing records first, so re-seeding a shared QA environment
+is idempotent, and later steps can reference ids returned by earlier ones (<code>{{site_main.id}}</code>).
+Those ids also fill route parameters in <code>pages.yaml</code>.</p>
+<p>The seed format, templates and aggregation hooks are covered in
+<a href="sample-data-setup.html">Sample data setup</a>; they are not repeated here.</p>
+<h2 id="making-screenshots-repeatable">Making screenshots repeatable<a class="anchor" href="#making-screenshots-repeatable" title="Permanent link">#</a></h2>
+<p>A visual diff is only useful if the same build always produces the same pixels. The browser
+session removes every source of run-to-run noise it can. Comparing a build with itself
+(<code>config/nirman-local-url.yaml</code>) is the check: all pages should pass.</p>
+<table>
+<thead>
+<tr>
+<th>Source of noise</th>
+<th>What regress does</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>"Today", relative dates, "this month"</td>
+<td><code>capture.freeze_time</code> fixes <code>Date.now()</code>; timers keep running so the app still works</td>
+<td><code>browser.py</code></td>
+</tr>
+<tr>
+<td>Timezone, locale, number formats</td>
+<td>Context created with <code>capture.timezone</code>, <code>capture.locale</code></td>
+<td><code>browser.py</code></td>
+</tr>
+<tr>
+<td>Animations, transitions, caret blink</td>
+<td>Injected CSS sets durations to 0, hides the caret; <code>reduced_motion=reduce</code></td>
+<td><code>browser.py</code></td>
+</tr>
+<tr>
+<td>Scrollbars</td>
+<td>Hidden with <code>::-webkit-scrollbar</code></td>
+<td><code>browser.py</code></td>
+</tr>
+<tr>
+<td>HiDPI differences</td>
+<td><code>device_scale_factor=1</code></td>
+<td><code>browser.py</code></td>
+</tr>
+<tr>
+<td>Cached app shells</td>
+<td>Service workers blocked</td>
+<td><code>browser.py</code></td>
+</tr>
+<tr>
+<td>Late data, web fonts</td>
+<td>Wait for network idle, <code>document.fonts.ready</code>, then <code>settle_ms</code></td>
+<td><code>Session.settle()</code></td>
+</tr>
+<tr>
+<td>Avatars, tokens, live timestamps</td>
+<td><code>masks</code> paint selectors magenta; <code>hide</code> makes them invisible</td>
+<td><code>screenshot()</code></td>
+</tr>
+<tr>
+<td>SPA redirect races on cold load</td>
+<td><code>client_nav</code> opens routes with the History API inside the loaded app</td>
+<td><code>Session.open()</code></td>
+</tr>
+<tr>
+<td>Anti-aliasing specks</td>
+<td>Removed in the diff (<code>ignore_isolated</code>)</td>
+<td><code>diff.py</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="finding-and-pairing-pages">Finding and pairing pages<a class="anchor" href="#finding-and-pairing-pages" title="Permanent link">#</a></h2>
+<p>Screenshots are paired by <strong>feature key</strong> (<code>ledger</code>, <code>reports</code>, ...), not by URL, because
+routes move between releases. Nirman's ledger moved from <code>/ledger</code> to <code>/sites/:siteId</code>; keyed
+by URL, that would be one <em>removed</em> and one <em>added</em> page instead of one comparison.</p>
+<figure class="diagram">
+<svg viewBox="0 0 900 310" role="img" aria-label="Page discovery: pages.yaml and crawler feed manifest.build">
+<defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd"/></marker></defs>
+<rect class="bx" x="20" y="20" width="250" height="120" rx="8"/>
+<text class="t" x="34" y="46">pages.yaml features</text>
+<text class="m" x="34" y="70">ledger:</text>
+<text class="m" x="34" y="88">  - /sites/:siteId</text>
+<text class="m" x="34" y="106">  - /ledger</text>
+<text class="s" x="34" y="126">candidate routes, in order</text>
+<rect class="bx" x="20" y="170" width="250" height="120" rx="8"/>
+<text class="t" x="34" y="196">Crawler (breadth-first)</text>
+<text class="s" x="34" y="220">same-origin a[href] links</text>
+<text class="m" x="34" y="240">/sites/3f2a… → /sites/:id</text>
+<text class="s" x="34" y="262">one visit per page template</text>
+<text class="s" x="34" y="280">up to max_pages</text>
+<rect class="bx ac" x="330" y="60" width="240" height="190" rx="8"/>
+<text class="t" x="344" y="86">manifest.build()</text>
+<text class="s" x="344" y="112">fill :params from seed,</text>
+<text class="s" x="344" y="130">else from a crawled URL</text>
+<text class="s" x="344" y="156">open each route in order;</text>
+<text class="s" x="344" y="174">keep the first that does</text>
+<text class="s" x="344" y="192">not redirect elsewhere</text>
+<text class="s" x="344" y="218">unknown crawled pages</text>
+<text class="m" x="344" y="236">→ auto_&lt;path&gt;</text>
+<rect class="bx ok" x="630" y="60" width="250" height="190" rx="8"/>
+<text class="t" x="644" y="86">Feature list (per version)</text>
+<text class="m" x="644" y="112">home      → /</text>
+<text class="m" x="644" y="132">ledger    → /sites/9c1…</text>
+<text class="m" x="644" y="152">reports   → /sites/9c1…/summary</text>
+<text class="m" x="644" y="172">auto_help → /help</text>
+<text class="s" x="644" y="200">no route works:</text>
+<text class="s" x="644" y="218">feature is "missing" here</text>
+<path class="ln" d="M270,80 C300,80 300,120 328,120" marker-end="url(#a4)"/>
+<path class="ln" d="M270,230 C300,230 300,190 328,190" marker-end="url(#a4)"/>
+<path class="ln" d="M570,155 H628" marker-end="url(#a4)"/>
+</svg>
+<figcaption>Each version builds its own feature list. A capture.py <code>discover()</code> hook can add crawl start points the links don't reach.</figcaption>
+</figure>
+
+<p>After both versions are captured, <code>compare/report.py</code> walks <code>screenshots/&lt;feature&gt;/</code> and looks
+for one file per label:</p>
+<table>
+<thead>
+<tr>
+<th>Stable screenshot</th>
+<th>New screenshot</th>
+<th>Status</th>
+<th>Fails the run?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>yes</td>
+<td>yes</td>
+<td><code>passed</code> or <code>failed</code>, from the diff</td>
+<td>only if <code>failed</code></td>
+</tr>
+<tr>
+<td>yes</td>
+<td>no</td>
+<td><code>removed</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td>no</td>
+<td>yes</td>
+<td><code>added</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td>capture threw</td>
+<td></td>
+<td><code>error</code></td>
+<td>yes</td>
+</tr>
+</tbody>
+</table>
+<p>With more than one viewport, feature keys become <code>&lt;feature&gt;@&lt;viewport&gt;</code> and per-feature buffer
+overrides still apply. The configuration side (routes, params, <code>client_nav</code>) is in
+<a href="getting-started.html#how-pages-are-found-and-paired">Getting started</a>.</p>
+<h2 id="how-the-diff-works">How the diff works<a class="anchor" href="#how-the-diff-works" title="Permanent link">#</a></h2>
+<p>A plain pixel diff fails a whole page when a margin grows by 4 px, because everything below it
+moves. <code>regress</code> instead splits the page into horizontal <strong>bands</strong> and lets each band find its
+own best alignment within <code>shift_px</code>. Movement is absorbed; content that actually changed is
+still counted.</p>
+<figure class="diagram">
+<svg viewBox="0 0 900 320" role="img" aria-label="Band alignment example">
+<text class="t" x="150" y="28" text-anchor="middle">stable</text>
+<text class="t" x="440" y="28" text-anchor="middle">new</text>
+<rect class="bx" x="40" y="40" width="220" height="240" rx="4"/>
+<rect class="bx" x="330" y="40" width="220" height="240" rx="4"/>
+<path class="cut" d="M40,100 H260 M40,160 H260 M40,220 H260 M330,100 H550 M330,160 H550 M330,220 H550"/>
+<rect class="blk" x="55" y="58" width="190" height="16" rx="3"/>
+<rect class="blk" x="55" y="112" width="160" height="10" rx="2"/>
+<rect class="blk" x="55" y="132" width="120" height="10" rx="2"/>
+<rect class="blk" x="55" y="174" width="120" height="32" rx="4"/>
+<rect class="blk" x="55" y="240" width="150" height="12" rx="2"/>
+<rect class="blk" x="345" y="58" width="190" height="16" rx="3"/>
+<rect class="blk" x="345" y="118" width="160" height="10" rx="2"/>
+<rect class="blk" x="345" y="138" width="120" height="10" rx="2"/>
+<rect class="blk chg" x="345" y="174" width="180" height="32" rx="4"/>
+<rect class="blk" x="345" y="240" width="150" height="12" rx="2"/>
+<text class="m" x="270" y="74">1</text><text class="m" x="270" y="134">2</text><text class="m" x="270" y="194">3</text><text class="m" x="270" y="254">4</text>
+<text class="t" x="590" y="70">✓ band 1 · offset (0, 0)</text>
+<text class="s" x="590" y="88">identical</text>
+<text class="t" x="590" y="130">✓ band 2 · offset (0, +6)</text>
+<text class="s" x="590" y="148">padding shift absorbed by shift_px</text>
+<text class="t pass-no" x="590" y="190">✗ band 3 · no offset helps</text>
+<text class="s" x="590" y="208">changed pixels are counted</text>
+<text class="t" x="590" y="250">✓ band 4 · offset (0, 0)</text>
+<text class="s" x="590" y="268">identical</text>
+<text class="s" x="40" y="306">Bands are band_height tall (default 120 px); the drawing uses 4 for clarity.</text>
+</svg>
+<figcaption>Band 2 moved down 6 px and still matches. Band 3's card got wider; no offset makes that go away, so those pixels count.</figcaption>
+</figure>
+
+<p>What <code>compare()</code> in <a href="../regress/compare/diff.py"><code>regress/compare/diff.py</code></a> does, step by step:</p>
+<ol>
+<li><strong>Load</strong> both PNGs, flatten transparency onto white and convert to the YIQ colour space.
+   The per-pixel distance is the perceptual YIQ metric that pixelmatch uses, so
+   <code>color_threshold</code> behaves like pixelmatch's <code>threshold</code>.</li>
+<li><strong>For each band</strong> of the stable image, compare it with the new image at offset (0, 0). If it
+   is not already a perfect match, search vertical offsets <code>-shift_px..+shift_px</code>, then
+   horizontal offsets around the best vertical one (a separable search: <code>2·(2·shift+1)</code> tries,
+   not <code>(2·shift+1)²</code>). The offset with the fewest mismatched pixels wins. Pixels that fall
+   outside the new image count as mismatched.</li>
+<li><strong>Drop specks.</strong> A mismatched pixel with no mismatched neighbour (3×3) is removed.</li>
+<li><strong>Count size changes.</strong> Rows that the new page has beyond the stable height plus <code>shift_px</code>
+   are counted as fully changed, so a page that grew is not silently passed.</li>
+<li><strong>Decide.</strong> <code>mismatch % = mismatched px / (max height × width)</code>. The page passes when it is
+   at most <code>max_mismatch_pct</code> (per-feature overrides apply).</li>
+<li><strong>Draw</strong> <code>diffs/&lt;feature&gt;.png</code>: the stable page washed out to grey with the remaining
+   mismatched pixels in red.</li>
+</ol>
+<p>The meaning and defaults of each knob are in <a href="getting-started.html#the-buffer">Getting started</a>.
+The tests in <code>tests/test_diff.py</code> pin the behaviour: identical images pass, a small padding
+shift passes, real content changes fail.</p>
+<h2 id="what-a-run-leaves-behind">What a run leaves behind<a class="anchor" href="#what-a-run-leaves-behind" title="Permanent link">#</a></h2>
+<pre><code>runs/&lt;YYYYmmdd-HHMMSS&gt;/
+  config.json                    what was compared: app, mode, refs/URLs, buffer, labels
+  seed/&lt;label&gt;.json              ids returned while seeding each version
+  pages/&lt;label&gt;.json             feature → URL each version used, missing features, capture errors
+  screenshots/&lt;feature&gt;/&lt;label&gt;.png
+  diffs/&lt;feature&gt;.png            red = changed after the buffer
+  summary.json                   per-page status, mismatch %, offsets, counts, ok
+  report.html                    failed first; side by side + slider overlay; filter chips
+</code></pre>
+<p><code>config.json</code> is what lets <code>regress compare</code> re-diff an old run. <code>pages/</code> and <code>seed/</code> are the
+first place to look when a page is unexpectedly <em>missing</em> or shows the wrong record.</p>
+<h2 id="code-map">Code map<a class="anchor" href="#code-map" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>regress/cli.py</code></td>
+<td><code>run</code>, <code>compare</code>, <code>discover</code> subcommands; orchestrates the run; exit code</td>
+</tr>
+<tr>
+<td><code>regress/config.py</code></td>
+<td>Loads run config + app profile, <code>${env:VAR}</code> expansion, buffer defaults and overrides</td>
+</tr>
+<tr>
+<td><code>regress/provision/git_target.py</code></td>
+<td>Clone cache, ref resolution, worktrees, <code>up.sh</code> / <code>down.sh</code>, readiness polling</td>
+</tr>
+<tr>
+<td><code>regress/provision/url_target.py</code></td>
+<td>Labels deployed targets, reachability check</td>
+</tr>
+<tr>
+<td><code>regress/capture/browser.py</code></td>
+<td>Deterministic Playwright session, login, token, step language, screenshot</td>
+</tr>
+<tr>
+<td><code>regress/capture/crawler.py</code></td>
+<td>Breadth-first crawl, URL → template folding (<code>:id</code>)</td>
+</tr>
+<tr>
+<td><code>regress/capture/manifest.py</code></td>
+<td>Resolves <code>pages.yaml</code> features to concrete URLs per version</td>
+</tr>
+<tr>
+<td><code>regress/capture/shoot.py</code></td>
+<td>Captures one version end to end: login → seed → discover → screenshots</td>
+</tr>
+<tr>
+<td><code>regress/seed.py</code></td>
+<td>Replays the seed file through the API; templates; post-seed hooks</td>
+</tr>
+<tr>
+<td><code>regress/compare/diff.py</code></td>
+<td>Banded, shift-tolerant pixel diff</td>
+</tr>
+<tr>
+<td><code>regress/compare/report.py</code></td>
+<td>Pairs screenshots, statuses, <code>summary.json</code>, <code>report.html</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="extension-points">Extension points<a class="anchor" href="#extension-points" title="Permanent link">#</a></h2>
+<p>Most apps need only YAML. When they need more, these are the hooks, all inside
+<code>apps/&lt;app&gt;/</code> so the framework stays generic:</p>
+<ul>
+<li><strong>Step language</strong> (<code>login.steps</code>, per-feature <code>actions</code>): <code>goto</code>, <code>fill</code>, <code>click</code>, <code>press</code>,
+  <code>wait_for</code>, <code>wait_ms</code>, <code>hover</code>, <code>eval</code>. Use <code>actions</code> to open a tab or modal before the shot.</li>
+<li><strong><code>capture.py</code></strong> (optional Python, loaded at runtime):
+  <code>login(page, username, password, base_url)</code> for SSO or multi-step logins,
+  <code>discover(page, base_url)</code> to return extra crawl start paths,
+  <code>prepare(page, feature)</code> to adjust a page right before its screenshot.</li>
+<li><strong><code>post_seed_hooks</code></strong> to trigger aggregation or background jobs after seeding.</li>
+<li><strong><code>masks</code> / <code>hide</code></strong> globally in the profile or per feature.</li>
+</ul>
+<p><code>/generate-playwright-script</code> writes these files by exploring the app; the manual route is in
+<a href="adding-a-new-repo.html">Adding a new repo</a>.</p>
+<h2 id="design-decisions-and-limits">Design decisions and limits<a class="anchor" href="#design-decisions-and-limits" title="Permanent link">#</a></h2>
+<ul>
+<li><strong>Pixels, not DOM.</strong> A DOM diff misses CSS regressions and flags harmless markup changes. A
+  pixel diff shows what users see; the buffer handles the noise.</li>
+<li><strong>Feature keys, not URLs,</strong> so moved routes are still compared (see above).</li>
+<li><strong>Seed through the API, not the database,</strong> so seeding survives schema changes.</li>
+<li><strong>Versions run one after another,</strong> so both see the same origin and ports. The cost is that a
+  git-mode run takes two build cycles.</li>
+<li><strong>Chromium only,</strong> one browser at a time. Cross-browser differences are out of scope.</li>
+<li><strong>Truly dynamic content</strong> (live feeds, random ads, third-party widgets) must be masked,
+  hidden or frozen; the buffer will not absorb it.</li>
+<li><strong>Full-page screenshots</strong> of very long pages are large; use <code>--features</code> to limit a run while
+  iterating.</li>
+</ul></main></div><script>
+document.querySelectorAll('pre').forEach(pre=>{const b=document.createElement('button');b.textContent='Copy';
+b.onclick=()=>{navigator.clipboard.writeText(pre.innerText.replace(/Copy$/,'').trim());b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)};pre.appendChild(b)});
+</script></body></html>

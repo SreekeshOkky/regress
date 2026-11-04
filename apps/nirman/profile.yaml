@@ -1,0 +1,60 @@
+# App profile for Nirman (https://github.com/SreekeshOkky/Nirman)
+# Everything app-specific lives here + pages.yaml + seed/ + (optional) capture.py.
+name: nirman
+repo: https://github.com/SreekeshOkky/Nirman.git
+
+# --- git mode (demo/test): build each ref locally, one after the other -------------
+git:
+  up: up.sh            # run with cwd = worktree; gets WORKTREE, REGRESS_USER, REGRESS_PASS
+  down: down.sh
+  base_url: http://localhost:8080
+  api_base_url: http://localhost:8080/api
+  ready_url: http://localhost:8080/health
+  ready_timeout_s: 600
+  # Default credentials for a fresh clone. These are local test values: up.sh creates
+  # this builder account with scripts/seed_builder.py. Never used for URL targets.
+  credentials:
+    username: regress.builder@nirman.test
+    password: Regress-Builder-2026
+
+# --- login (shared by both modes) -------------------------------------------------
+login:
+  url: /
+  steps:
+    - wait_for: "input[name=email]"
+    - fill: "input[name=email]"
+      value: "{{username}}"
+    - fill: "input[name=password]"
+      value: "{{password}}"
+    - click: "button.auth-submit"
+    - wait_for: "input[name=password]"
+      state: detached
+  # success: "nav"   # optional selector that proves login worked
+
+# How to get an API token after the UI login (used for seeding).
+# Nirman uses Supabase; supabase-js keeps the session in localStorage.
+auth:
+  token_js: >-
+    (() => { const k = Object.keys(localStorage).find(k => k.endsWith('-auth-token'));
+             return k ? JSON.parse(localStorage.getItem(k)).access_token : null; })()
+
+# --- data ---------------------------------------------------------------------------
+seed: seed/data.json
+post_seed_hooks: []    # Nirman computes totals on request; nothing to aggregate.
+
+# --- capture stability ------------------------------------------------------------------
+capture:
+  freeze_time: "2026-10-31T10:00:00Z"   # seed data is Aug-Oct 2026, so "this month" is stable
+  timezone: Asia/Kolkata
+  locale: en-IN
+  color_scheme: light
+  settle_ms: 800
+  # Navigate in-app (History API) instead of full reloads. Nirman decides `isBuilder` only after
+  # the profile loads, so a cold load of /categories or /activity redirects to /.
+  client_nav: true
+pages: pages.yaml
+masks: []        # CSS selectors painted magenta in every screenshot (timestamps, avatars...)
+hide: []         # CSS selectors hidden (visibility:hidden) in every screenshot
+buffer:
+  shift_px: 8
+  max_mismatch_pct: 0.5

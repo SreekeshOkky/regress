@@ -1,0 +1,18 @@
+# Demo / test mode: build two git refs of Nirman locally (one after the other) and compare.
+#   .venv/bin/python -m regress run -c config/nirman-git.yaml
+#   .venv/bin/python -m regress run -c config/nirman-git.yaml --stable v1.2.0 --new my-branch
+app: nirman
+mode: git
+targets:
+  stable: { ref: HEAD~5 }   # any branch, tag, sha or HEAD~N (HEAD = remote default branch)
+  new:    { ref: main }
+buffer:
+  color_threshold: 0.1
+  max_mismatch_pct: 0.5
+  shift_px: 8
+viewports:
+  - { name: desktop, width: 1440, height: 900 }
+# Per-feature buffer overrides, e.g. a chart page that is allowed to differ more:
+overrides:
+  reports: { max_mismatch_pct: 1.0 }
+output_dir: runs
