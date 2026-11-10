@@ -5,7 +5,7 @@ seeds the same data into each, screenshots every page the same way, and diffs th
 with a buffer that ignores rendering noise and small layout shifts. You get an HTML report to
 review and a `summary.json` plus exit code to gate a pipeline.
 
-![Report: failed page with stable, new and diff side by side, plus a slider overlay](docs/images/report.png)
+![Demo: the HTML report with stable, new and diff side by side, a slider sweeping between releases, and the diff close-up](docs/images/demo.gif)
 
 ## Why
 
