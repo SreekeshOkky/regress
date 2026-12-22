@@ -26,13 +26,14 @@ def _add_common(p: argparse.ArgumentParser) -> None:
     b = p.add_argument_group("buffer")
     b.add_argument("--color-threshold", type=float, dest="color_threshold")
     b.add_argument("--max-mismatch-pct", type=float, dest="max_mismatch_pct")
+    b.add_argument("--max-band-mismatch-pct", type=float, dest="max_band_mismatch_pct")
     b.add_argument("--shift-px", type=int, dest="shift_px")
     b.add_argument("--band-height", type=int, dest="band_height")
 
 
 def _cfg(args) -> RunConfig:
     overrides = {k: getattr(args, k, None) for k in
-                 ("mode", "stable", "new", "color_threshold", "max_mismatch_pct", "shift_px", "band_height")}
+                 ("mode", "stable", "new", "color_threshold", "max_mismatch_pct", "max_band_mismatch_pct", "shift_px", "band_height")}
     if getattr(args, "features", None):
         overrides["features"] = [f.strip() for f in args.features.split(",") if f.strip()]
     return load_run_config(args.config, overrides)
@@ -45,11 +46,23 @@ def _meta(cfg: RunConfig) -> dict:
             "new_url": n.base_url if cfg.mode == "url" else n.ref}
 
 
+def _check_features(cfg: RunConfig, captured: set[str] = frozenset()) -> None:
+    """A mistyped --features name would otherwise just capture nothing."""
+    from .config import load_yaml
+
+    known = load_yaml(cfg.app_dir / cfg.profile.get("pages", "pages.yaml")).get("features") or {}
+    known = [*known, *sorted(captured - set(known))]
+    unknown = [f for f in cfg.features or [] if f not in known]
+    if unknown:
+        raise SystemExit(f"Unknown feature(s): {', '.join(unknown)}. Known: {', '.join(known)}")
+
+
 def cmd_run(args) -> int:
     from .capture.shoot import capture_target
     from .compare.report import compare_run
 
     cfg = _cfg(args)
+    _check_features(cfg)
     run_dir = cfg.output_dir / datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
 
@@ -73,7 +86,8 @@ def cmd_run(args) -> int:
             capture_target(cfg, target, run_dir, do_seed=do_seed, headless=not args.headed)
 
     print("==> Comparing")
-    summary = compare_run(run_dir, cfg.targets[0].label, cfg.targets[1].label, cfg.buffer_for, _meta(cfg))
+    summary = compare_run(run_dir, cfg.targets[0].label, cfg.targets[1].label, cfg.buffer_for, _meta(cfg),
+                          allow_removed=cfg.allow_removed)
     return _finish(run_dir, summary, args)
 
 
@@ -82,8 +96,14 @@ def cmd_compare(args) -> int:
 
     cfg = _cfg(args)
     run_dir = Path(args.run)
-    labels = json.loads((run_dir / "config.json").read_text())["labels"]
-    summary = compare_run(run_dir, labels[0], labels[1], cfg.buffer_for, _meta(cfg))
+    # Unlike `run`, crawled auto_* pages can be selected too: they are known by now.
+    _check_features(cfg, {p.name.split("@")[0] for p in (run_dir / "screenshots").glob("*")})
+    recorded = json.loads((run_dir / "config.json").read_text())
+    labels = recorded["labels"]
+    # Describe what was captured; only the buffer comes from the current config and flags.
+    captured = {k: recorded[k] for k in ("app", "mode", "stable_url", "new_url") if k in recorded}
+    summary = compare_run(run_dir, labels[0], labels[1], cfg.buffer_for, {**_meta(cfg), **captured},
+                          only=cfg.features, allow_removed=cfg.allow_removed)
     return _finish(run_dir, summary, args)
 
 
@@ -104,18 +124,20 @@ def cmd_discover(args) -> int:
     with Session(cfg, target, headless=not args.headed) as s:
         s.login()
         crawled = crawler.crawl(s, pages_cfg.get("crawl") or {})
-        specs, missing = manifest.build(s, pages_cfg, {}, crawled)
-    print(json.dumps({"crawled": crawled, "features": [vars(x) for x in specs], "missing": missing}, indent=2))
+        specs, missing, errors = manifest.build(s, pages_cfg, {}, crawled)
+    print(json.dumps({"crawled": crawled, "features": [vars(x) for x in specs], "missing": missing, "errors": errors}, indent=2))
     return 0
 
 
 def _finish(run_dir: Path, summary: dict, args) -> int:
     c = summary["counts"]
-    print(f"\n==> {c['passed']} passed, {c['failed']} failed, {c['error']} errors, "
+    print(f"\n==> {c['passed']} passed, {c['failed']} failed, {c['error']} errors, {c['missing']} missing, "
           f"{c['added']} added, {c['removed']} removed")
     print(f"    report:  {run_dir / 'report.html'}\n    summary: {run_dir / 'summary.json'}")
+    if not summary["ok"]:
+        print(f"    NOT OK:  {', '.join(summary['problems'])}")
     if getattr(args, "open", False):
-        webbrowser.open((run_dir / "report.html").as_uri())
+        webbrowser.open((run_dir / "report.html").resolve().as_uri())
     return 0 if summary["ok"] else 1
 
 

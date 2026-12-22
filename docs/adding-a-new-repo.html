@@ -141,7 +141,7 @@ same ports.</p>
 <h3 id="pagesyaml"><code>pages.yaml</code><a class="anchor" href="#pagesyaml" title="Permanent link">#</a></h3>
 <p>One key per page (a "feature"). Screenshots are paired across versions by this key, so a page
 whose URL changed between versions is still compared. List every route a feature has had;
-for each version, the first route that loads without redirecting is used.</p>
+for each version, the first route that exists (no redirect, no 404) is used.</p>
 <pre><code class="language-yaml">params:
   projectId: &quot;{{project_main.id}}&quot;   # from a seed step; otherwise picked up by the crawler
 features:
@@ -177,7 +177,7 @@ buffer:
   shift_px: 8
 viewports:
   - { name: desktop, width: 1440, height: 900 }
-overrides: {}               # per-feature buffer, e.g. {dashboard: {max_mismatch_pct: 2}}
+overrides: {}               # per-feature buffer, e.g. {dashboard: {max_mismatch_pct: 2, max_band_mismatch_pct: 4}}
 output_dir: runs
 </code></pre>
 <h2 id="3-run-it">3. Run it<a class="anchor" href="#3-run-it" title="Permanent link">#</a></h2>
@@ -198,7 +198,7 @@ output_dir: runs
 <li>Runs <code>down.sh</code>.</li>
 <li>Compares the screenshots and writes <code>runs/&lt;id&gt;/report.html</code> and <code>summary.json</code>.</li>
 </ol>
-<p>The command exits with 1 if any page fails, so it can gate CI.</p>
+<p>The command exits with 1 if any page fails or nothing was compared, so it can gate CI.</p>
 <h2 id="tips">Tips<a class="anchor" href="#tips" title="Permanent link">#</a></h2>
 <ul>
 <li><strong>Let Claude write the page map.</strong> Start the app once, then run <code>/generate-playwright-script</code>

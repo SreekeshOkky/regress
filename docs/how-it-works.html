@@ -155,7 +155,7 @@ and a new app needs only a new profile, not new framework code.</p>
 <text class="m" x="266" y="707">screenshots/&lt;feature&gt;/&lt;label&gt;.png</text>
 <rect class="bx ac" x="250" y="736" width="400" height="66" rx="8"/>
 <text class="t" x="266" y="758">Tear down</text>
-<text class="s" x="266" y="776">down.sh (skipped when REGRESS_KEEP_UP=1)</text>
+<text class="s" x="266" y="776">down.sh (REGRESS_KEEP_UP=1 keeps the last one)</text>
 <text class="m" x="266" y="793">provisioned() exit</text>
 <rect class="bx" x="250" y="840" width="400" height="66" rx="8"/>
 <text class="t" x="266" y="862">Compare and report</text>
@@ -235,7 +235,7 @@ environment variables (<code>${env:STABLE_PASS}</code>), never from the config f
 <text class="s" x="474" y="230">same steps as URL mode</text>
 <rect class="bx ac" x="240" y="180" width="190" height="80" rx="8"/>
 <text class="t" x="254" y="208">Run down.sh</text>
-<text class="s" x="254" y="230">skipped when</text>
+<text class="s" x="254" y="230">last ref stays up with</text>
 <text class="m" x="254" y="248">REGRESS_KEEP_UP=1</text>
 <rect class="bx" x="20" y="180" width="190" height="80" rx="8"/>
 <text class="t" x="34" y="208">Next ref</text>
@@ -396,19 +396,32 @@ for one file per label:</p>
 <td>no</td>
 </tr>
 <tr>
+<td>yes</td>
+<td>no, answers 404/410</td>
+<td><code>error</code>, unless in <code>allow_removed</code></td>
+<td>yes</td>
+</tr>
+<tr>
 <td>no</td>
 <td>yes</td>
 <td><code>added</code></td>
 <td>no</td>
 </tr>
 <tr>
-<td>capture threw</td>
+<td>capture threw, or HTTP error</td>
 <td></td>
 <td><code>error</code></td>
 <td>yes</td>
 </tr>
+<tr>
+<td>in neither version, but listed in <code>pages.yaml</code></td>
+<td></td>
+<td><code>missing</code></td>
+<td>yes</td>
+</tr>
 </tbody>
 </table>
+<p>A run in which no page was compared also fails.</p>
 <p>With more than one viewport, feature keys become <code>&lt;feature&gt;@&lt;viewport&gt;</code> and per-feature buffer
 overrides still apply. The configuration side (routes, params, <code>client_nav</code>) is in
 <a href="getting-started.html#how-pages-are-found-and-paired">Getting started</a>.</p>
@@ -462,13 +475,18 @@ still counted.</p>
 <li><strong>Count size changes.</strong> Rows that the new page has beyond the stable height plus <code>shift_px</code>
    are counted as fully changed, so a page that grew is not silently passed.</li>
 <li><strong>Decide.</strong> <code>mismatch % = mismatched px / (max height × width)</code>. The page passes when it is
-   at most <code>max_mismatch_pct</code> (per-feature overrides apply).</li>
+   at most <code>max_mismatch_pct</code> and no single band is above <code>max_band_mismatch_pct</code>. That second
+   check slides over the page and works both ways (gone from stable, new in new). A pixel only
+   counts if no 9×9 patch around it is found intact within <code>shift_px</code> in the other version, so
+   moved content is ignored (per-feature overrides apply).</li>
 <li><strong>Draw</strong> <code>diffs/&lt;feature&gt;.png</code>: the stable page washed out to grey with the remaining
-   mismatched pixels in red.</li>
+   mismatched pixels in red. If the new page is larger, its extra area is added and tinted red.</li>
 </ol>
 <p>The meaning and defaults of each knob are in <a href="getting-started.html#the-buffer">Getting started</a>.
 The tests in <code>tests/test_diff.py</code> pin the behaviour: identical images pass, a small padding
-shift passes, real content changes fail.</p>
+shift passes, real content changes fail. <code>tests/test_layouts.py</code> checks the band
+limit on generated pages; <code>tests/test_gate.py</code> and <code>tests/test_capture.py</code> pin when
+a run may report success.</p>
 <h2 id="what-a-run-leaves-behind">What a run leaves behind<a class="anchor" href="#what-a-run-leaves-behind" title="Permanent link">#</a></h2>
 <pre><code>runs/&lt;YYYYmmdd-HHMMSS&gt;/
   config.json                    what was compared: app, mode, refs/URLs, buffer, labels

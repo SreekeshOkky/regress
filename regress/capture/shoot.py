@@ -48,12 +48,16 @@ def capture_target(cfg: RunConfig, target: Target, run_dir: Path, do_seed: bool,
         crawl_cfg = dict(pages_cfg.get("crawl") or {})
         crawl_cfg["start"] = list(crawl_cfg.get("start", ["/"])) + list(extra or [])
         crawled = crawler.crawl(session, crawl_cfg, log=log)
-        specs, missing = manifest.build(session, pages_cfg, seed_ctx, crawled, only=cfg.features, log=log)
+        specs, missing, errors = manifest.build(session, pages_cfg, seed_ctx, crawled, only=cfg.features, log=log)
         result["missing"] = missing
+        result["not_found"] = sorted(session.not_found)
 
         global_masks = cfg.profile.get("masks", []) + pages_cfg.get("masks", [])
         global_hide = cfg.profile.get("hide", []) + pages_cfg.get("hide", [])
         multi = len(cfg.viewports) > 1
+        # Same keys as the screenshots, so a failure is matched with the other version's page.
+        result["errors"] += [{**err, "feature": feature_dir(err["feature"], vp, multi)}
+                             for err in errors for vp in cfg.viewports]
         for vp in cfg.viewports:
             session.page.set_viewport_size({"width": vp["width"], "height": vp["height"]})
             for spec in specs:
@@ -61,12 +65,16 @@ def capture_target(cfg: RunConfig, target: Target, run_dir: Path, do_seed: bool,
                 out = run_dir / "screenshots" / key / f"{target.label}.png"
                 try:
                     session.open(spec.url, spec.client_nav)
+                    if status := session.http_error(spec.accept_status):
+                        raise RuntimeError(f"HTTP {status} at {spec.url}")
                     for step in spec.actions:
-                        run_step(session.page, step)
+                        run_step(session.page, step, url=session.url)
                     if session.hooks and hasattr(session.hooks, "prepare"):
                         session.hooks.prepare(session.page, spec.feature)
                     if spec.actions:
                         session.settle()
+                    if status := session.http_error(spec.accept_status):  # actions can navigate
+                        raise RuntimeError(f"HTTP {status} at {session.page.url}")
                     screenshot(session.page, out, global_masks + spec.masks, global_hide + spec.hide)
                     result["pages"].append({"feature": key, "url": spec.url, "route": spec.route,
                                             "file": str(out.relative_to(run_dir))})

@@ -60,7 +60,7 @@ apps/<app>/         everything app-specific: profile.yaml, pages.yaml, seed/, ca
 config/*.yaml       run configs: which two versions, buffer, viewports
 docs/               guides (Markdown + built HTML)
 .claude/skills/     Claude Code skills (below)
-tests/              diff-engine tests: pytest tests/
+tests/              diff, pass/fail and capture tests: pytest tests/
 runs/<id>/          output (git-ignored): screenshots/, diffs/, report.html, summary.json
 ```
 

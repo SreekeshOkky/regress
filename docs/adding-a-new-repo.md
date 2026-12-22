@@ -103,7 +103,7 @@ same ports.
 
 One key per page (a "feature"). Screenshots are paired across versions by this key, so a page
 whose URL changed between versions is still compared. List every route a feature has had;
-for each version, the first route that loads without redirecting is used.
+for each version, the first route that exists (no redirect, no 404) is used.
 
 ```yaml
 params:
@@ -148,7 +148,7 @@ buffer:
   shift_px: 8
 viewports:
   - { name: desktop, width: 1440, height: 900 }
-overrides: {}               # per-feature buffer, e.g. {dashboard: {max_mismatch_pct: 2}}
+overrides: {}               # per-feature buffer, e.g. {dashboard: {max_mismatch_pct: 2, max_band_mismatch_pct: 4}}
 output_dir: runs
 ```
 
@@ -176,7 +176,7 @@ The framework:
    6. Runs `down.sh`.
 3. Compares the screenshots and writes `runs/<id>/report.html` and `summary.json`.
 
-The command exits with 1 if any page fails, so it can gate CI.
+The command exits with 1 if any page fails or nothing was compared, so it can gate CI.
 
 ## Tips
 

@@ -14,5 +14,5 @@ viewports:
   - { name: desktop, width: 1440, height: 900 }
 # Per-feature buffer overrides, e.g. a chart page that is allowed to differ more:
 overrides:
-  reports: { max_mismatch_pct: 1.0 }
+  reports: { max_mismatch_pct: 1.0, max_band_mismatch_pct: 2.0 }
 output_dir: runs

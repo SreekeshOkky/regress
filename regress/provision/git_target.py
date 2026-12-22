@@ -39,7 +39,9 @@ def ensure_clone(cfg: RunConfig) -> Path:
 
 def resolve_ref(cache: Path, ref: str) -> str:
     """Resolve branch / tag / sha / HEAD~N (against the remote default branch) to a full sha."""
-    candidates = [ref, f"origin/{ref}"]
+    # Remote first: the cache's own local branches are left over from the initial clone and
+    # `git fetch` never moves them, so a plain `main` would resolve to an old commit.
+    candidates = [f"refs/remotes/origin/{ref}", ref]
     if ref.startswith("HEAD"):
         candidates.insert(0, "origin/HEAD" + ref[4:])
     for cand in candidates:
@@ -69,7 +71,9 @@ def _run_script(script: str, wt: Path, cfg: RunConfig, target: Target) -> None:
         "REGRESS_PASS": target.password or "",
     }
     print(f"==> {path.name} ({target.label})")
-    subprocess.run(["bash", str(path)], cwd=wt, env=env, check=True)
+    code = subprocess.run(["bash", str(path)], cwd=wt, env=env).returncode
+    if code:
+        raise SystemExit(f"{path.name} failed for {target.label} (exit {code}); see its output above")
 
 
 def wait_ready(url: str, timeout_s: int = 300) -> None:
@@ -98,10 +102,19 @@ def prepare(cfg: RunConfig) -> Path:
 def provisioned(cfg: RunConfig, cache: Path, target: Target):
     git_cfg = cfg.profile.get("git", {})
     wt = ensure_worktree(cfg, cache, target.extra["sha"])
+    # Only the last version may stay up: both use the same ports.
+    keep = os.environ.get("REGRESS_KEEP_UP") and target is cfg.targets[-1]
+    down = git_cfg.get("down") if not keep else None
     try:
         _run_script(git_cfg.get("up", "up.sh"), wt, cfg, target)
         wait_ready(git_cfg.get("ready_url") or target.base_url, git_cfg.get("ready_timeout_s", 300))
         yield wt
-    finally:
-        if git_cfg.get("down") and not os.environ.get("REGRESS_KEEP_UP"):
-            _run_script(git_cfg["down"], wt, cfg, target)
+    except BaseException:
+        if down:
+            try:
+                _run_script(down, wt, cfg, target)
+            except SystemExit as exc:  # must not replace the error that got us here
+                print(f"!! {exc}")
+        raise
+    if down:
+        _run_script(down, wt, cfg, target)

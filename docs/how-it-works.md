@@ -120,7 +120,7 @@ and a new app needs only a new profile, not new framework code.
 <text class="m" x="266" y="707">screenshots/&lt;feature&gt;/&lt;label&gt;.png</text>
 <rect class="bx ac" x="250" y="736" width="400" height="66" rx="8"/>
 <text class="t" x="266" y="758">Tear down</text>
-<text class="s" x="266" y="776">down.sh (skipped when REGRESS_KEEP_UP=1)</text>
+<text class="s" x="266" y="776">down.sh (REGRESS_KEEP_UP=1 keeps the last one)</text>
 <text class="m" x="266" y="793">provisioned() exit</text>
 <rect class="bx" x="250" y="840" width="400" height="66" rx="8"/>
 <text class="t" x="266" y="862">Compare and report</text>
@@ -203,7 +203,7 @@ environment variables (`${env:STABLE_PASS}`), never from the config file.
 <text class="s" x="474" y="230">same steps as URL mode</text>
 <rect class="bx ac" x="240" y="180" width="190" height="80" rx="8"/>
 <text class="t" x="254" y="208">Run down.sh</text>
-<text class="s" x="254" y="230">skipped when</text>
+<text class="s" x="254" y="230">last ref stays up with</text>
 <text class="m" x="254" y="248">REGRESS_KEEP_UP=1</text>
 <rect class="bx" x="20" y="180" width="190" height="80" rx="8"/>
 <text class="t" x="34" y="208">Next ref</text>
@@ -306,8 +306,12 @@ for one file per label:
 |---|---|---|---|
 | yes | yes | `passed` or `failed`, from the diff | only if `failed` |
 | yes | no | `removed` | no |
+| yes | no, answers 404/410 | `error`, unless in `allow_removed` | yes |
 | no | yes | `added` | no |
-| capture threw | | `error` | yes |
+| capture threw, or HTTP error | | `error` | yes |
+| in neither version, but listed in `pages.yaml` | | `missing` | yes |
+
+A run in which no page was compared also fails.
 
 With more than one viewport, feature keys become `<feature>@<viewport>` and per-feature buffer
 overrides still apply. The configuration side (routes, params, `client_nav`) is in
@@ -365,13 +369,18 @@ What `compare()` in [`regress/compare/diff.py`](../regress/compare/diff.py) does
 4. **Count size changes.** Rows that the new page has beyond the stable height plus `shift_px`
    are counted as fully changed, so a page that grew is not silently passed.
 5. **Decide.** `mismatch % = mismatched px / (max height × width)`. The page passes when it is
-   at most `max_mismatch_pct` (per-feature overrides apply).
+   at most `max_mismatch_pct` and no single band is above `max_band_mismatch_pct`. That second
+   check slides over the page and works both ways (gone from stable, new in new). A pixel only
+   counts if no 9×9 patch around it is found intact within `shift_px` in the other version, so
+   moved content is ignored (per-feature overrides apply).
 6. **Draw** `diffs/<feature>.png`: the stable page washed out to grey with the remaining
-   mismatched pixels in red.
+   mismatched pixels in red. If the new page is larger, its extra area is added and tinted red.
 
 The meaning and defaults of each knob are in [Getting started](getting-started.md#the-buffer).
 The tests in `tests/test_diff.py` pin the behaviour: identical images pass, a small padding
-shift passes, real content changes fail.
+shift passes, real content changes fail. `tests/test_layouts.py` checks the band
+limit on generated pages; `tests/test_gate.py` and `tests/test_capture.py` pin when
+a run may report success.
 
 ## What a run leaves behind
 
