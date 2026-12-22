@@ -48,8 +48,9 @@ def capture_target(cfg: RunConfig, target: Target, run_dir: Path, do_seed: bool,
         crawl_cfg = dict(pages_cfg.get("crawl") or {})
         crawl_cfg["start"] = list(crawl_cfg.get("start", ["/"])) + list(extra or [])
         crawled = crawler.crawl(session, crawl_cfg, log=log)
-        specs, missing = manifest.build(session, pages_cfg, seed_ctx, crawled, only=cfg.features, log=log)
+        specs, missing, errors = manifest.build(session, pages_cfg, seed_ctx, crawled, only=cfg.features, log=log)
         result["missing"] = missing
+        result["errors"].extend(errors)
 
         global_masks = cfg.profile.get("masks", []) + pages_cfg.get("masks", [])
         global_hide = cfg.profile.get("hide", []) + pages_cfg.get("hide", [])
@@ -61,8 +62,10 @@ def capture_target(cfg: RunConfig, target: Target, run_dir: Path, do_seed: bool,
                 out = run_dir / "screenshots" / key / f"{target.label}.png"
                 try:
                     session.open(spec.url, spec.client_nav)
+                    if status := session.http_error(spec.accept_status):
+                        raise RuntimeError(f"HTTP {status} at {spec.url}")
                     for step in spec.actions:
-                        run_step(session.page, step)
+                        run_step(session.page, step, url=session.url)
                     if session.hooks and hasattr(session.hooks, "prepare"):
                         session.hooks.prepare(session.page, spec.feature)
                     if spec.actions:

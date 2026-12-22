@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 from datetime import datetime
 from pathlib import Path
 from types import ModuleType
+from typing import Callable
+from urllib.parse import urlparse
 
 from playwright.sync_api import Browser, BrowserContext, Page, sync_playwright
 
@@ -44,6 +47,7 @@ class Session:
         self.browser: Browser | None = None
         self.context: BrowserContext | None = None
         self.page: Page | None = None
+        self.status: int | None = None  # HTTP status of the document currently loaded
 
     # -- lifecycle -------------------------------------------------------
     def __enter__(self) -> "Session":
@@ -64,6 +68,7 @@ class Session:
         )
         self.context.set_default_timeout(cap.get("timeout_ms", 20000))
         self.page = self.context.new_page()
+        self.page.on("response", self._track_status)
         freeze = cap.get("freeze_time")
         if freeze:
             # Date.now() is fixed but timers keep running, so the app still works.
@@ -84,6 +89,33 @@ class Session:
             self._pw.stop()
 
     # -- helpers ---------------------------------------------------------
+    def _track_status(self, response) -> None:
+        if response.request.is_navigation_request() and response.frame == self.page.main_frame:
+            self.status = response.status
+
+    def http_error(self, accept: list[int] | None = None) -> int | None:
+        """The loaded document's status if it is 4xx/5xx. `capture.accept_status` (profile) or
+        `accept_status` (feature) lists codes to allow, e.g. 404 on static hosts that serve the
+        SPA shell as their 404 page."""
+        allowed = [*(self.profile.get("capture", {}).get("accept_status") or []), *(accept or [])]
+        if self.status is not None and self.status >= 400 and self.status not in allowed:
+            return self.status
+        return None
+
+    def url(self, path: str) -> str:
+        """Full URL of an app path. Paths are relative to base_url, which may itself have a path
+        (https://host/app): Playwright's own base_url handling would drop it for "/x"."""
+        if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", path):
+            return path
+        return self.target.base_url.rstrip("/") + "/" + path.lstrip("/")
+
+    def relative(self, url_path: str) -> str | None:
+        """Inverse of url() for the path part; None when it lies outside base_url's path."""
+        prefix = urlparse(self.target.base_url).path.rstrip("/")
+        if url_path == prefix or url_path.startswith(prefix + "/"):
+            return url_path[len(prefix):] or "/"
+        return None if prefix else url_path or "/"
+
     def settle(self) -> None:
         cap = self.profile.get("capture", {})
         try:
@@ -99,19 +131,19 @@ class Session:
         a link would - avoids redirect races that only happen on a cold page load."""
         if client_nav is None:
             client_nav = self.profile.get("capture", {}).get("client_nav", False)
-        if client_nav and self.page.url.startswith(self.target.base_url):
+        full = self.url(url)
+        if client_nav and self.path() is not None and self.page.url.startswith(self.target.base_url) and not self.http_error():
             self.page.evaluate(
                 "u => { history.pushState({}, '', u); dispatchEvent(new PopStateEvent('popstate', {state: {}})); }",
-                url,
+                full,
             )
         else:
-            self.page.goto(url)
+            self.page.goto(full)
         self.settle()
 
-    def path(self) -> str:
-        from urllib.parse import urlparse
-
-        return urlparse(self.page.url).path or "/"
+    def path(self) -> str | None:
+        """Current page as an app path; None if it is outside the app (see relative())."""
+        return self.relative(urlparse(self.page.url).path)
 
     # -- login -----------------------------------------------------------
     def login(self) -> None:
@@ -122,10 +154,10 @@ class Session:
             self.settle()
             return
         login = self.profile.get("login") or {}
-        self.page.goto(login.get("url", "/"))
+        self.page.goto(self.url(login.get("url", "/")))
         values = {"username": self.target.username, "password": self.target.password}
         for step in login.get("steps", []):
-            run_step(self.page, step, values)
+            run_step(self.page, step, values, self.url)
         if login.get("success"):
             self.page.wait_for_selector(login["success"], timeout=30000)
         self.settle()
@@ -137,7 +169,8 @@ class Session:
         return self.page.evaluate(js)
 
 
-def run_step(page: Page, step: dict, values: dict | None = None) -> None:
+def run_step(page: Page, step: dict, values: dict | None = None,
+             url: Callable[[str], str] = str) -> None:
     """Tiny step language shared by login and per-feature actions in pages.yaml."""
     values = values or {}
 
@@ -147,7 +180,7 @@ def run_step(page: Page, step: dict, values: dict | None = None) -> None:
         return v
 
     if "goto" in step:
-        page.goto(fmt(step["goto"]))
+        page.goto(url(fmt(step["goto"])))
     elif "fill" in step:
         page.fill(step["fill"], fmt(step["value"]))
     elif "click" in step:

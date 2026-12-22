@@ -2,7 +2,7 @@
 
 Pages are keyed by *feature* (e.g. `ledger`), not URL, because routes move between
 releases (Nirman: /ledger -> /sites/:siteId). Each feature lists candidate routes;
-the first one that loads without redirecting elsewhere wins for that version.
+the first one that loads (no HTTP error, no redirect elsewhere) wins for that version.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ class PageSpec:
     masks: list = field(default_factory=list)
     hide: list = field(default_factory=list)
     client_nav: bool | None = None
+    accept_status: list = field(default_factory=list)
 
 
 def resolve_params(params_cfg: dict, seed_ctx: dict, crawled: dict[str, str]) -> dict[str, str]:
@@ -58,11 +59,12 @@ def _fill(route: str, params: dict[str, str], crawled: dict[str, str]) -> str | 
 
 
 def build(session: Session, pages_cfg: dict, seed_ctx: dict, crawled: dict[str, str],
-          only: list[str] | None = None, log=print) -> tuple[list[PageSpec], list[str]]:
-    """Returns (pages to capture, features unavailable in this version)."""
+          only: list[str] | None = None, log=print) -> tuple[list[PageSpec], list[str], list[dict]]:
+    """Returns (pages to capture, features unavailable in this version, features that errored)."""
     params = resolve_params(pages_cfg.get("params"), seed_ctx, crawled)
     specs: list[PageSpec] = []
     missing: list[str] = []
+    errors: list[dict] = []
     covered_templates: set[str] = set()
     features = pages_cfg.get("features") or {}
 
@@ -74,17 +76,32 @@ def build(session: Session, pages_cfg: dict, seed_ctx: dict, crawled: dict[str, 
         if only and key not in only:
             continue
         chosen = None
+        failure = None
         for route in routes:
             url = _fill(route, params, crawled)
             if not url:
                 continue
-            session.open(url, feat.get("client_nav"))
-            landed = session.path().rstrip("/") or "/"
-            if feat.get("accept_redirect") or landed == (url.rstrip("/") or "/"):
-                chosen = PageSpec(key, url, route, feat.get("actions", []), feat.get("masks", []), feat.get("hide", []), feat.get("client_nav"))
+            try:
+                session.open(url, feat.get("client_nav"))
+            except Exception as exc:  # noqa: BLE001 - one bad page must not abort the run
+                log(f"  {key}: {url} failed ({exc.__class__.__name__})")
+                failure = failure or {"feature": key, "url": url, "error": str(exc)[:300]}
+                continue
+            status = session.http_error(feat.get("accept_status"))
+            if status:
+                log(f"  {key}: {url} returned HTTP {status}")
+                if status not in (404, 410):  # broken, as opposed to not existing here
+                    failure = failure or {"feature": key, "url": url, "error": f"HTTP {status} at {url}"}
+                continue
+            landed = session.path()
+            if feat.get("accept_redirect") or (landed is not None and landed.rstrip("/") == url.rstrip("/")):
+                chosen = PageSpec(key, url, route, feat.get("actions", []), feat.get("masks", []), feat.get("hide", []), feat.get("client_nav"),
+                                  feat.get("accept_status", []))
                 break
         if chosen:
             specs.append(chosen)
+        elif failure:
+            errors.append(failure)
         else:
             missing.append(key)
             log(f"  {key}: not available in this version (routes {routes})")
@@ -96,4 +113,4 @@ def build(session: Session, pages_cfg: dict, seed_ctx: dict, crawled: dict[str, 
                 continue
             key = "auto_" + (tpl.strip("/").replace("/", "_").replace(":", "") or "root")
             specs.append(PageSpec(key, concrete, tpl))
-    return specs, missing
+    return specs, missing, errors

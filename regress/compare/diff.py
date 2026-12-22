@@ -8,6 +8,8 @@ Buffer knobs (see config.DEFAULT_BUFFER):
                     is absorbed while real changes inside the band are still caught.
   ignore_isolated   drop lone mismatched pixels (anti-aliasing noise).
   max_mismatch_pct  pass/fail threshold on the mismatched share of pixels.
+  max_band_mismatch_pct  the same threshold applied to each band, so a small local change
+                    is not diluted by the rest of the page.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ class DiffResult:
     size_new: tuple[int, int]
     shifted_bands: int
     max_shift: tuple[int, int]
+    worst_band_pct: float = 0.0
     diff_file: str | None = None
 
     def as_dict(self) -> dict:
@@ -78,6 +81,38 @@ def _band_mask(a_band: np.ndarray, b: np.ndarray, y0: int, y1: int, dy: int, dx:
     return mask | outside
 
 
+def _worst_band_px(mask: np.ndarray, offsets: list[int], band_h: int) -> int:
+    """Most mismatched pixels in any one band, ignoring realignment seams.
+
+    A band that moved by dy leaves a strip up to |dy| px tall where it meets its neighbours.
+    Around such bands, vertical runs that short are dropped; taller changes still count.
+    """
+    worst = 0
+    for i, y0 in enumerate(range(0, mask.shape[0], band_h)):
+        seam = max(abs(dy) for dy in offsets[max(i - 1, 0): i + 2])
+        top = max(y0 - seam, 0)
+        part = mask[top: y0 + band_h + seam]
+        if seam and part.any():
+            part = ndimage.binary_opening(part, np.ones((seam + 1, 1), bool))
+        worst = max(worst, int(part[y0 - top: y0 - top + band_h].sum()))
+    return worst
+
+
+def _draw(a_rgb: np.ndarray, b_rgb: np.ndarray, mask: np.ndarray, shift: int) -> np.ndarray:
+    """Stable page in grey with mismatches in red. Where `new` is larger, its extra area is
+    appended, tinted red as far as it counts as changed (content stays readable)."""
+    (h, w), (bh, bw) = mask.shape, b_rgb.shape[:2]
+    gray = np.full((max(h, bh), max(w, bw)), 253.0, dtype=np.float32)
+    gray[:bh, :bw] = b_rgb.mean(axis=2) * 0.25 + 190
+    gray[:h, :w] = a_rgb.mean(axis=2) * 0.25 + 190
+    canvas = np.repeat(gray[..., None], 3, axis=2)
+    for extra in (canvas[h + shift:], canvas[:, w + shift:]):
+        extra[...] = extra * 0.5 + np.array([230, 30, 60], dtype=np.float32) * 0.5
+    canvas = canvas.clip(0, 255).astype(np.uint8)
+    canvas[:h, :w][mask] = (230, 30, 60)
+    return canvas
+
+
 def compare(stable: Path, new: Path, buffer: dict, diff_out: Path | None = None) -> DiffResult:
     a_rgb, b_rgb = _load(stable), _load(new)
     a, b = _yiq(a_rgb), _yiq(b_rgb)
@@ -91,6 +126,7 @@ def compare(stable: Path, new: Path, buffer: dict, diff_out: Path | None = None)
         b = np.pad(b, ((0, 0), (0, w - b.shape[1]), (0, 0)), constant_values=np.nan)
     mask = np.zeros((h, w), dtype=bool)
     shifted, max_dy, max_dx = 0, 0, 0
+    offsets: list[int] = []
 
     for y0 in range(0, h, band_h):
         y1 = min(y0 + band_h, h)
@@ -116,6 +152,7 @@ def compare(stable: Path, new: Path, buffer: dict, diff_out: Path | None = None)
             shifted += 1
             max_dy = max(max_dy, abs(best_off[0]))
             max_dx = max(max_dx, abs(best_off[1]))
+        offsets.append(best_off[0])
         mask[y0:y1] = best
 
     if buffer.get("ignore_isolated", True):
@@ -130,14 +167,15 @@ def compare(stable: Path, new: Path, buffer: dict, diff_out: Path | None = None)
     mismatched += extra_rows * w + extra_cols * h
     total = max(h, b.shape[0]) * w
     pct = 100.0 * mismatched / total if total else 0.0
-    passed = pct <= float(buffer.get("max_mismatch_pct", 0.5))
+    # Always relative to a full-height band, so a short last band is not extra sensitive.
+    worst_band_pct = 100.0 * _worst_band_px(mask, offsets, band_h) / (band_h * w) if w else 0.0
+    passed = (pct <= float(buffer.get("max_mismatch_pct", 0.5))
+              and worst_band_pct <= float(buffer.get("max_band_mismatch_pct", 1.0)))
 
     diff_file = None
     if diff_out is not None:
         diff_out.parent.mkdir(parents=True, exist_ok=True)
-        gray = (a_rgb.mean(axis=2, keepdims=True) * 0.25 + 190).clip(0, 255)
-        canvas = np.repeat(gray, 3, axis=2).astype(np.uint8)
-        canvas[mask] = (230, 30, 60)
+        canvas = _draw(a_rgb, b_rgb, mask, shift)
         Image.fromarray(canvas).save(diff_out, optimize=True)
         diff_file = str(diff_out)
 
@@ -150,5 +188,6 @@ def compare(stable: Path, new: Path, buffer: dict, diff_out: Path | None = None)
         size_new=(b_rgb.shape[1], b_rgb.shape[0]),
         shifted_bands=shifted,
         max_shift=(max_dx, max_dy),
+        worst_band_pct=round(worst_band_pct, 4),
         diff_file=diff_file,
     )

@@ -23,6 +23,9 @@ DEFAULT_BUFFER = {
     "color_threshold": 0.1,
     # Page passes when the mismatched share of pixels is at most this (percent).
     "max_mismatch_pct": 0.5,
+    # ...and no single band has more than this share mismatched (percent of a full band), so a
+    # small local change still fails however long the page is.
+    "max_band_mismatch_pct": 1.0,
     # Content may move up to this many px (x and y) and still match: absorbs padding/margin shifts.
     "shift_px": 8,
     # Height of the horizontal bands that are aligned independently (px).

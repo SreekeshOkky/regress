@@ -10,6 +10,8 @@ import fnmatch
 import re
 from urllib.parse import urljoin, urlparse
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
 from .browser import Session
 
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
@@ -43,23 +45,33 @@ def crawl(session: Session, settings: dict, log=print) -> dict[str, str]:
     max_pages = settings.get("max_pages", 40)
     queue = list(settings.get("start", ["/"]))
     seen_templates: dict[str, str] = {}
+    tried: set[str] = set()
     visited = 0
 
     while queue and visited < max_pages:
         path = queue.pop(0)
         tpl = templatize(path)
-        if tpl in seen_templates or any(fnmatch.fnmatch(path, ex) for ex in excludes):
+        if path in tried or tpl in seen_templates or any(fnmatch.fnmatch(path, ex) for ex in excludes):
             continue
+        tried.add(path)
         try:
-            page.goto(path)
+            page.goto(session.url(path))
             session.settle()
+        except PlaywrightTimeout:
+            log(f"  crawl: {path} timed out")
+            seen_templates.setdefault(tpl, path)  # retried, and reported if it fails again, at capture
+            continue
         except Exception as exc:  # noqa: BLE001
             log(f"  crawl: {path} failed ({exc.__class__.__name__})")
             continue
         visited += 1
+        if session.http_error() in (404, 410):
+            log(f"  crawl: {path} is a dead link (HTTP {session.status})")
+            continue  # other links of the same template may still work
         landed = session.path()
         seen_templates.setdefault(tpl, path)
-        seen_templates.setdefault(templatize(landed), landed)
+        if landed is not None:
+            seen_templates.setdefault(templatize(landed), landed)
         hrefs = page.eval_on_selector_all(
             settings.get("link_selector", "a[href]"), "els => els.map(e => e.getAttribute('href'))"
         )
@@ -69,7 +81,8 @@ def crawl(session: Session, settings: dict, log=print) -> dict[str, str]:
             url = urlparse(urljoin(page.url, href))
             if url.netloc != origin.netloc:
                 continue
-            if templatize(url.path) not in seen_templates:
-                queue.append(url.path)
+            target = session.relative(url.path)
+            if target is not None and templatize(target) not in seen_templates:
+                queue.append(target)
     log(f"  crawl: {len(seen_templates)} page templates from {visited} visits")
     return seen_templates

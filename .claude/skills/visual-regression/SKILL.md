@@ -17,7 +17,7 @@ Parse them from the user's request:
   - If they are not set, ask the user to export them in their terminal.
   - Never write credentials to files and never echo them back.
 - **Git mode (demo):** `--git stable=<ref> new=<ref>`. Uses `config/<app>-git.yaml`, which builds each ref locally.
-- Buffer overrides: `shift_px`, `max_mismatch_pct`, `color_threshold`, `band_height`.
+- Buffer overrides: `shift_px`, `max_mismatch_pct`, `max_band_mismatch_pct`, `color_threshold`, `band_height`.
 - Optionally a list of features to limit the run to.
 
 ## Steps
@@ -32,9 +32,9 @@ Parse them from the user's request:
    ```bash
    .venv/bin/python -u -m regress run -c config/<file>.yaml [--stable X --new Y] [--shift-px N] [--features a,b]
    ```
-   Exit code 0 means every page passed. 1 means at least one failure or error. Other codes mean the run itself crashed.
+   Exit code 0 means every page passed. 1 means a failure, an error, a feature missing from both versions, or nothing compared. Other codes mean the run itself crashed.
 4. Read `runs/<latest>/summary.json`, not the HTML. Report:
-   - The counts (passed, failed, error, added, removed).
+   - The counts (passed, failed, error, missing, added, removed) and `problems`, which says why a run is not ok.
    - Each failed page with its `mismatch_pct` and `max_shift`.
    - The features that were added or removed.
    - The path to `runs/<id>/report.html`.
