@@ -26,6 +26,11 @@ def templatize(path: str) -> str:
     return "/" + "/".join(s for s in segs if s)
 
 
+def auto_key(template: str) -> str:
+    """Feature key of a crawled page that pages.yaml does not list."""
+    return "auto_" + (template.strip("/").replace("/", "_").replace(":", "") or "root")
+
+
 def route_regex(route: str) -> re.Pattern:
     parts = []
     for seg in route.strip("/").split("/"):
@@ -46,6 +51,7 @@ def crawl(session: Session, settings: dict, log=print) -> dict[str, str]:
     queue = list(settings.get("start", ["/"]))
     seen_templates: dict[str, str] = {}
     tried: set[str] = set()
+    dead: set[str] = set()
     visited = 0
 
     while queue and visited < max_pages:
@@ -67,6 +73,7 @@ def crawl(session: Session, settings: dict, log=print) -> dict[str, str]:
         visited += 1
         if session.http_error() in (404, 410):
             log(f"  crawl: {path} is a dead link (HTTP {session.status})")
+            dead.add(tpl)
             continue  # other links of the same template may still work
         landed = session.path()
         seen_templates.setdefault(tpl, path)
@@ -84,5 +91,6 @@ def crawl(session: Session, settings: dict, log=print) -> dict[str, str]:
             target = session.relative(url.path)
             if target is not None and templatize(target) not in seen_templates:
                 queue.append(target)
+    session.not_found |= {auto_key(t) for t in dead - set(seen_templates)}
     log(f"  crawl: {len(seen_templates)} page templates from {visited} visits")
     return seen_templates

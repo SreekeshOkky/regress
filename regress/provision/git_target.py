@@ -102,12 +102,19 @@ def prepare(cfg: RunConfig) -> Path:
 def provisioned(cfg: RunConfig, cache: Path, target: Target):
     git_cfg = cfg.profile.get("git", {})
     wt = ensure_worktree(cfg, cache, target.extra["sha"])
+    # Only the last version may stay up: both use the same ports.
+    keep = os.environ.get("REGRESS_KEEP_UP") and target is cfg.targets[-1]
+    down = git_cfg.get("down") if not keep else None
     try:
         _run_script(git_cfg.get("up", "up.sh"), wt, cfg, target)
         wait_ready(git_cfg.get("ready_url") or target.base_url, git_cfg.get("ready_timeout_s", 300))
         yield wt
-    finally:
-        # Only the last version may stay up: both use the same ports.
-        keep = os.environ.get("REGRESS_KEEP_UP") and target is cfg.targets[-1]
-        if git_cfg.get("down") and not keep:
-            _run_script(git_cfg["down"], wt, cfg, target)
+    except BaseException:
+        if down:
+            try:
+                _run_script(down, wt, cfg, target)
+            except SystemExit as exc:  # must not replace the error that got us here
+                print(f"!! {exc}")
+        raise
+    if down:
+        _run_script(down, wt, cfg, target)

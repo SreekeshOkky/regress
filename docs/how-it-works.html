@@ -396,6 +396,12 @@ for one file per label:</p>
 <td>no</td>
 </tr>
 <tr>
+<td>yes</td>
+<td>no, answers 404/410</td>
+<td><code>error</code>, unless in <code>allow_removed</code></td>
+<td>yes</td>
+</tr>
+<tr>
 <td>no</td>
 <td>yes</td>
 <td><code>added</code></td>
@@ -469,14 +475,17 @@ still counted.</p>
 <li><strong>Count size changes.</strong> Rows that the new page has beyond the stable height plus <code>shift_px</code>
    are counted as fully changed, so a page that grew is not silently passed.</li>
 <li><strong>Decide.</strong> <code>mismatch % = mismatched px / (max height × width)</code>. The page passes when it is
-   at most <code>max_mismatch_pct</code> and no single band is above <code>max_band_mismatch_pct</code>. The band
-   check ignores the thin strips that realigned bands leave where they meet (per-feature overrides apply).</li>
+   at most <code>max_mismatch_pct</code> and no single band is above <code>max_band_mismatch_pct</code>. That second
+   check slides over the page and works both ways (gone from stable, new in new). A pixel only
+   counts if no 9×9 patch around it is found intact within <code>shift_px</code> in the other version, so
+   moved content is ignored (per-feature overrides apply).</li>
 <li><strong>Draw</strong> <code>diffs/&lt;feature&gt;.png</code>: the stable page washed out to grey with the remaining
    mismatched pixels in red. If the new page is larger, its extra area is added and tinted red.</li>
 </ol>
 <p>The meaning and defaults of each knob are in <a href="getting-started.html#the-buffer">Getting started</a>.
 The tests in <code>tests/test_diff.py</code> pin the behaviour: identical images pass, a small padding
-shift passes, real content changes fail. <code>tests/test_gate.py</code> and <code>tests/test_capture.py</code> pin when
+shift passes, real content changes fail. <code>tests/test_layouts.py</code> checks the band
+limit on generated pages; <code>tests/test_gate.py</code> and <code>tests/test_capture.py</code> pin when
 a run may report success.</p>
 <h2 id="what-a-run-leaves-behind">What a run leaves behind<a class="anchor" href="#what-a-run-leaves-behind" title="Permanent link">#</a></h2>
 <pre><code>runs/&lt;YYYYmmdd-HHMMSS&gt;/

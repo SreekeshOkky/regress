@@ -306,6 +306,7 @@ for one file per label:
 |---|---|---|---|
 | yes | yes | `passed` or `failed`, from the diff | only if `failed` |
 | yes | no | `removed` | no |
+| yes | no, answers 404/410 | `error`, unless in `allow_removed` | yes |
 | no | yes | `added` | no |
 | capture threw, or HTTP error | | `error` | yes |
 | in neither version, but listed in `pages.yaml` | | `missing` | yes |
@@ -368,14 +369,17 @@ What `compare()` in [`regress/compare/diff.py`](../regress/compare/diff.py) does
 4. **Count size changes.** Rows that the new page has beyond the stable height plus `shift_px`
    are counted as fully changed, so a page that grew is not silently passed.
 5. **Decide.** `mismatch % = mismatched px / (max height × width)`. The page passes when it is
-   at most `max_mismatch_pct` and no single band is above `max_band_mismatch_pct`. The band
-   check ignores the thin strips that realigned bands leave where they meet (per-feature overrides apply).
+   at most `max_mismatch_pct` and no single band is above `max_band_mismatch_pct`. That second
+   check slides over the page and works both ways (gone from stable, new in new). A pixel only
+   counts if no 9×9 patch around it is found intact within `shift_px` in the other version, so
+   moved content is ignored (per-feature overrides apply).
 6. **Draw** `diffs/<feature>.png`: the stable page washed out to grey with the remaining
    mismatched pixels in red. If the new page is larger, its extra area is added and tinted red.
 
 The meaning and defaults of each knob are in [Getting started](getting-started.md#the-buffer).
 The tests in `tests/test_diff.py` pin the behaviour: identical images pass, a small padding
-shift passes, real content changes fail. `tests/test_gate.py` and `tests/test_capture.py` pin when
+shift passes, real content changes fail. `tests/test_layouts.py` checks the band
+limit on generated pages; `tests/test_gate.py` and `tests/test_capture.py` pin when
 a run may report success.
 
 ## What a run leaves behind

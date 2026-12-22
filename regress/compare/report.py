@@ -14,17 +14,21 @@ STATUS_ORDER = {"failed": 0, "error": 1, "missing": 2, "removed": 3, "added": 4,
 
 
 def compare_run(run_dir: Path, stable_label: str, new_label: str, buffer_for, meta: dict, log=print,
-                only: list[str] | None = None) -> dict:
-    """`only` limits the comparison to these feature keys (all viewports)."""
+                only: list[str] | None = None, allow_removed: list[str] | None = None) -> dict:
+    """`only` limits the comparison to these feature keys (all viewports). `allow_removed` lists
+    the features that may answer 404 in the new version."""
     def wanted(feature: str) -> bool:
         return not only or feature.split("@")[0] in only
 
     errors: dict[str, list[str]] = {}  # feature -> capture errors, one entry per side
     missing = []
+    gone: set[str] = set()  # 404/410 in the new version
     for label, side in ((stable_label, "stable"), (new_label, "new")):
         pj = run_dir / "pages" / f"{label}.json"
         if pj.exists():
             pages = json.loads(pj.read_text())
+            if side == "new":
+                gone = set(pages.get("not_found", [])) - set(allow_removed or [])
             missing.append({f for f in pages.get("missing", []) if wanted(f)})
             for err in pages.get("errors", []):
                 if wanted(err["feature"]):
@@ -55,6 +59,9 @@ def compare_run(run_dir: Path, stable_label: str, new_label: str, buffer_for, me
                 row["buffer"] = buf
             except Exception as exc:  # noqa: BLE001
                 row.update(status="error", error=str(exc))
+        elif a.exists() and feature.split("@")[0] in gone:
+            row.update(status="error", error="new: page not found (HTTP 404/410), but it loads in stable. "
+                                             "If it was removed on purpose, add it to allow_removed in the run config")
         elif a.exists():
             row["status"] = "removed"
         elif b.exists():
@@ -135,7 +142,7 @@ code{background:#eef0f4;padding:1px 5px;border-radius:4px}
 <section class="card {{ r.status }}{% if r.status=='failed' %} open{% endif %}" data-s="{{ r.status }}">
 <div class="head" onclick="this.parentNode.classList.toggle('open')">
 <span class="badge">{{ r.status }}</span><h2>{{ r.feature }}</h2>
-{% if r.mismatch_pct is defined %}<span class="num">{{ '%.3f'|format(r.mismatch_pct) }}% · {{ r.mismatched_px }} px · worst band {{ '%.2f'|format(r.worst_band_pct) }}%{% if r.shifted_bands %} · {{ r.shifted_bands }} band(s) realigned, max shift {{ r.max_shift[0] }}×{{ r.max_shift[1] }}px{% endif %} · {{ r.size_stable[0] }}×{{ r.size_stable[1] }} → {{ r.size_new[0] }}×{{ r.size_new[1] }}</span>{% endif %}
+{% if r.mismatch_pct is defined %}<span class="num">{{ '%.3f'|format(r.mismatch_pct) }}% · {{ r.mismatched_px }} px{% if r.worst_band_pct is not none %} · worst band {{ '%.2f'|format(r.worst_band_pct) }}%{% endif %}{% if r.shifted_bands %} · {{ r.shifted_bands }} band(s) realigned, max shift {{ r.max_shift[0] }}×{{ r.max_shift[1] }}px{% endif %} · {{ r.size_stable[0] }}×{{ r.size_stable[1] }} → {{ r.size_new[0] }}×{{ r.size_new[1] }}</span>{% endif %}
 </div>
 <div class="body">
 {% if r.error %}<p><b>Error:</b> {{ r.error }}</p>{% endif %}

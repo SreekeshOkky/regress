@@ -50,11 +50,14 @@ def capture_target(cfg: RunConfig, target: Target, run_dir: Path, do_seed: bool,
         crawled = crawler.crawl(session, crawl_cfg, log=log)
         specs, missing, errors = manifest.build(session, pages_cfg, seed_ctx, crawled, only=cfg.features, log=log)
         result["missing"] = missing
-        result["errors"].extend(errors)
+        result["not_found"] = sorted(session.not_found)
 
         global_masks = cfg.profile.get("masks", []) + pages_cfg.get("masks", [])
         global_hide = cfg.profile.get("hide", []) + pages_cfg.get("hide", [])
         multi = len(cfg.viewports) > 1
+        # Same keys as the screenshots, so a failure is matched with the other version's page.
+        result["errors"] += [{**err, "feature": feature_dir(err["feature"], vp, multi)}
+                             for err in errors for vp in cfg.viewports]
         for vp in cfg.viewports:
             session.page.set_viewport_size({"width": vp["width"], "height": vp["height"]})
             for spec in specs:
@@ -70,6 +73,8 @@ def capture_target(cfg: RunConfig, target: Target, run_dir: Path, do_seed: bool,
                         session.hooks.prepare(session.page, spec.feature)
                     if spec.actions:
                         session.settle()
+                    if status := session.http_error(spec.accept_status):  # actions can navigate
+                        raise RuntimeError(f"HTTP {status} at {session.page.url}")
                     screenshot(session.page, out, global_masks + spec.masks, global_hide + spec.hide)
                     result["pages"].append({"feature": key, "url": spec.url, "route": spec.route,
                                             "file": str(out.relative_to(run_dir))})

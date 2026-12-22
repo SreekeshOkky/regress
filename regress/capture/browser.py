@@ -48,6 +48,7 @@ class Session:
         self.context: BrowserContext | None = None
         self.page: Page | None = None
         self.status: int | None = None  # HTTP status of the document currently loaded
+        self.not_found: set[str] = set()  # features that answered 404/410 and loaded nowhere else
 
     # -- lifecycle -------------------------------------------------------
     def __enter__(self) -> "Session":

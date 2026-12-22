@@ -141,7 +141,7 @@ same ports.</p>
 <h3 id="pagesyaml"><code>pages.yaml</code><a class="anchor" href="#pagesyaml" title="Permanent link">#</a></h3>
 <p>One key per page (a "feature"). Screenshots are paired across versions by this key, so a page
 whose URL changed between versions is still compared. List every route a feature has had;
-for each version, the first route that loads without redirecting or an HTTP error is used.</p>
+for each version, the first route that exists (no redirect, no 404) is used.</p>
 <pre><code class="language-yaml">params:
   projectId: &quot;{{project_main.id}}&quot;   # from a seed step; otherwise picked up by the crawler
 features:

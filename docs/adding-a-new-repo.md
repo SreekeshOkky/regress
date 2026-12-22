@@ -103,7 +103,7 @@ same ports.
 
 One key per page (a "feature"). Screenshots are paired across versions by this key, so a page
 whose URL changed between versions is still compared. List every route a feature has had;
-for each version, the first route that loads without redirecting or an HTTP error is used.
+for each version, the first route that exists (no redirect, no 404) is used.
 
 ```yaml
 params:

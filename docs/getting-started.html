@@ -101,7 +101,7 @@ last version running for a look.</p>
 <tr>
 <td><code>band_height</code></td>
 <td>120</td>
-<td>Smaller values allow more independent shifts; larger values are stricter</td>
+<td>Smaller values allow more independent shifts; larger values align more of the page as one. <code>max_band_mismatch_pct</code> is relative to this height, so a larger value also makes that limit less sensitive</td>
 </tr>
 <tr>
 <td><code>ignore_isolated</code></td>
@@ -116,7 +116,7 @@ last version running for a look.</p>
 <tr>
 <td><code>max_band_mismatch_pct</code></td>
 <td>1.0</td>
-<td>A page also fails if any one band is above this share, so a small change (a missing button) is caught however long the page is</td>
+<td>A page also fails if any <code>band_height</code> rows are above this share, so a small change (a missing button) is caught however long the page is. Content that only moved within <code>shift_px</code> does not count</td>
 </tr>
 </tbody>
 </table>
@@ -131,7 +131,7 @@ rewritten, so they then list only those pages.</p>
 <h2 id="how-pages-are-found-and-paired">How pages are found and paired<a class="anchor" href="#how-pages-are-found-and-paired" title="Permanent link">#</a></h2>
 <ol>
 <li><strong><code>pages.yaml</code> features.</strong> Each feature key (<code>ledger</code>, <code>reports</code>, ...) lists candidate routes.
-   The first route that loads without redirecting or an HTTP error is used for that version, so a page whose URL
+   The first route that exists (no redirect, no 404) is used for that version, so a page whose URL
    changed between releases is still compared (Nirman: <code>/ledger</code> became <code>/sites/:siteId</code>).
    Route params come from the seed (<code>params: {siteId: "{{site_main.id}}"}</code>), or from the crawl.</li>
 <li><strong>Crawl.</strong> A breadth-first walk of same-origin links after login. Pages not listed in
@@ -142,7 +142,9 @@ rewritten, so they then list only those pages.</p>
 <p>Features found in only one version show up as <strong>added</strong> or <strong>removed</strong>, not as failures. A feature in
 <code>pages.yaml</code> that loads in <strong>neither</strong> version is <strong>missing</strong> and fails the run, because nothing
 was checked: log in, fix its routes, or delete it. A page that answers with an HTTP error other
-than 404/410 is an <strong>error</strong>. If your host serves the app with an error status (static hosts often
+than 404/410, or times out, is an <strong>error</strong>, even if an older route of the feature still works.
+So is a page that loads in stable but answers 404/410 in new. If you removed it on purpose, list
+it in the run config: <code>allow_removed: [old_page]</code>. If your host serves the app with an error status (static hosts often
 send the SPA shell with a 404), allow it with <code>capture.accept_status: [404]</code> in the profile, or
 <code>accept_status</code> on one feature.</p>
 <p>For single-page apps, set <code>capture.client_nav: true</code> in the profile (or per feature). Pages are

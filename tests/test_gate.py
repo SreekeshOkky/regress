@@ -100,3 +100,20 @@ def test_failing_up_script_gives_a_readable_error(tmp_path):
     cfg = RunConfig("x", tmp_path, {}, "git", [target], {}, {}, [], tmp_path)
     with pytest.raises(SystemExit, match=r"up.sh failed for stable_abc \(exit 3\)"):
         git_target._run_script("up.sh", tmp_path, cfg, target)
+
+
+def test_failing_down_script_does_not_hide_the_real_error(tmp_path, monkeypatch, capsys):
+    (tmp_path / "up.sh").write_text("exit 0")
+    (tmp_path / "down.sh").write_text("exit 1")
+    monkeypatch.delenv("REGRESS_KEEP_UP", raising=False)
+    monkeypatch.setattr(git_target, "ensure_worktree", lambda *_: tmp_path)
+    monkeypatch.setattr(git_target, "wait_ready", lambda *_: None)
+    target = Target("new", "git", base_url="http://x", label="new", extra={"sha": "0" * 40})
+    cfg = RunConfig("x", tmp_path, {"git": {"down": "down.sh"}}, "git", [target], {}, {}, [], tmp_path)
+    with pytest.raises(SystemExit, match="login failed"):
+        with git_target.provisioned(cfg, tmp_path, target):
+            raise SystemExit("login failed")
+    assert "down.sh failed" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="down.sh failed"):
+        with git_target.provisioned(cfg, tmp_path, target):
+            pass

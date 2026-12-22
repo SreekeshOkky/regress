@@ -32,7 +32,7 @@ Parse them from the user's request:
    ```bash
    .venv/bin/python -u -m regress run -c config/<file>.yaml [--stable X --new Y] [--shift-px N] [--features a,b]
    ```
-   Exit code 0 means every page passed. 1 means a failure, an error, a feature missing from both versions, or nothing compared. Other codes mean the run itself crashed.
+   Exit code 0 means every page passed. 1 means a failure, an error, a feature missing from both versions, or nothing compared. It is also 1 when the run could not finish (bad config, `up.sh` failed); then there is no new `summary.json`.
 4. Read `runs/<latest>/summary.json`, not the HTML. Report:
    - The counts (passed, failed, error, missing, added, removed) and `problems`, which says why a run is not ok.
    - Each failed page with its `mismatch_pct` and `max_shift`.

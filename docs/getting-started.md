@@ -57,10 +57,10 @@ last version running for a look.
 |---|---|---|
 | `color_threshold` | 0.1 | Small colour and anti-alias differences (YIQ distance 0..1, like pixelmatch) |
 | `shift_px` | 8 | Content that **moved** by up to N px. The page is split into horizontal bands (`band_height`) and each band finds its own best offset, so a padding change that pushes part of a page down is not a failure, while new or changed content still is |
-| `band_height` | 120 | Smaller values allow more independent shifts; larger values are stricter |
+| `band_height` | 120 | Smaller values allow more independent shifts; larger values align more of the page as one. `max_band_mismatch_pct` is relative to this height, so a larger value also makes that limit less sensitive |
 | `ignore_isolated` | true | Single-pixel specks |
 | `max_mismatch_pct` | 0.5 | A page fails above this share of changed pixels |
-| `max_band_mismatch_pct` | 1.0 | A page also fails if any one band is above this share, so a small change (a missing button) is caught however long the page is |
+| `max_band_mismatch_pct` | 1.0 | A page also fails if any `band_height` rows are above this share, so a small change (a missing button) is caught however long the page is. Content that only moved within `shift_px` does not count |
 
 Set the buffer in the config (`buffer:`), per feature (`overrides: {reports: {max_mismatch_pct: 1, max_band_mismatch_pct: 2}}`).
 To relax a feature, raise both limits. You can also set them
@@ -77,7 +77,7 @@ rewritten, so they then list only those pages.
 ## How pages are found and paired
 
 1. **`pages.yaml` features.** Each feature key (`ledger`, `reports`, ...) lists candidate routes.
-   The first route that loads without redirecting or an HTTP error is used for that version, so a page whose URL
+   The first route that exists (no redirect, no 404) is used for that version, so a page whose URL
    changed between releases is still compared (Nirman: `/ledger` became `/sites/:siteId`).
    Route params come from the seed (`params: {siteId: "{{site_main.id}}"}`), or from the crawl.
 2. **Crawl.** A breadth-first walk of same-origin links after login. Pages not listed in
@@ -88,7 +88,9 @@ rewritten, so they then list only those pages.
 Features found in only one version show up as **added** or **removed**, not as failures. A feature in
 `pages.yaml` that loads in **neither** version is **missing** and fails the run, because nothing
 was checked: log in, fix its routes, or delete it. A page that answers with an HTTP error other
-than 404/410 is an **error**. If your host serves the app with an error status (static hosts often
+than 404/410, or times out, is an **error**, even if an older route of the feature still works.
+So is a page that loads in stable but answers 404/410 in new. If you removed it on purpose, list
+it in the run config: `allow_removed: [old_page]`. If your host serves the app with an error status (static hosts often
 send the SPA shell with a 404), allow it with `capture.accept_status: [404]` in the profile, or
 `accept_status` on one feature.
 

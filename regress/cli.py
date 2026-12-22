@@ -86,7 +86,8 @@ def cmd_run(args) -> int:
             capture_target(cfg, target, run_dir, do_seed=do_seed, headless=not args.headed)
 
     print("==> Comparing")
-    summary = compare_run(run_dir, cfg.targets[0].label, cfg.targets[1].label, cfg.buffer_for, _meta(cfg))
+    summary = compare_run(run_dir, cfg.targets[0].label, cfg.targets[1].label, cfg.buffer_for, _meta(cfg),
+                          allow_removed=cfg.allow_removed)
     return _finish(run_dir, summary, args)
 
 
@@ -102,7 +103,7 @@ def cmd_compare(args) -> int:
     # Describe what was captured; only the buffer comes from the current config and flags.
     captured = {k: recorded[k] for k in ("app", "mode", "stable_url", "new_url") if k in recorded}
     summary = compare_run(run_dir, labels[0], labels[1], cfg.buffer_for, {**_meta(cfg), **captured},
-                          only=cfg.features)
+                          only=cfg.features, allow_removed=cfg.allow_removed)
     return _finish(run_dir, summary, args)
 
 
